@@ -1,0 +1,509 @@
+/* ── 3D Iridescent Orb Container ── */
+.iridescent-orb-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 18px;
+  position: relative;
+  user-select: none;
+}
+
+/* ── Floating Speech Bubble ── */
+.floating-speech-bubble {
+  position: relative;
+  z-index: 3;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 10px 28px rgba(26, 34, 51, 0.1),
+    0 2px 6px rgba(99, 102, 241, 0.08);
+  backdrop-filter: blur(12px);
+  animation: bubble-float 4s ease-in-out infinite;
+}
+
+.floating-speech-bubble::after {
+  content: '';
+  position: absolute;
+  bottom: -7px;
+  left: 50%;
+  width: 14px;
+  height: 8px;
+  transform: translateX(-50%);
+  background: rgba(255, 255, 255, 0.96);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+
+.floating-speech-bubble span {
+  display: block;
+  color: #161e2e;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  text-align: center;
+  max-width: 260px;
+}
+
+@keyframes bubble-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -3px, 0); }
+}
+
+/* ── Orb Button & Physics ── */
+.iridescent-orb-btn {
+  position: relative;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  will-change: transform;
+}
+
+.iridescent-orb-btn:disabled {
+  cursor: wait;
+}
+
+.iridescent-orb-btn:focus-visible {
+  outline: 3px solid #6366f1;
+  outline-offset: 8px;
+  border-radius: 50%;
+}
+
+.iridescent-orb-btn.is-squishing {
+  animation: orb-squish-bounce 520ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes orb-squish-bounce {
+  0%   { transform: scale3d(1, 1, 1); }
+  22%  { transform: scale3d(1.13, 0.86, 1); }
+  48%  { transform: scale3d(0.92, 1.09, 1); }
+  72%  { transform: scale3d(1.04, 0.97, 1); }
+  100% { transform: scale3d(1, 1, 1); }
+}
+
+/* ── Continuous 3D Bobbing ── */
+.iridescent-orb-bob {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: orb-bob 4.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.iridescent-orb-wrap.is-listening .iridescent-orb-bob {
+  animation: orb-bob-active 1.8s ease-in-out infinite;
+}
+
+@keyframes orb-bob {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -9px, 0); }
+}
+
+@keyframes orb-bob-active {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); }
+  50% { transform: translate3d(0, -11px, 0) scale(1.03); }
+}
+
+/* ── 3D Glossy Iridescent Sphere ── */
+.iridescent-orb-sphere {
+  position: relative;
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 38% 24%, rgba(255, 255, 255, 0.92) 0%, rgba(255, 194, 219, 0.72) 16%, rgba(255, 166, 203, 0.25) 34%, transparent 52%),
+    radial-gradient(circle at 58% 58%, rgba(251, 146, 60, 0.96) 0%, rgba(249, 115, 22, 0.85) 28%, transparent 62%),
+    radial-gradient(circle at 30% 42%, rgba(244, 63, 94, 0.72) 0%, rgba(251, 113, 133, 0.45) 32%, transparent 58%),
+    radial-gradient(circle at 74% 38%, rgba(249, 115, 22, 0.88) 0%, transparent 48%),
+    radial-gradient(circle at 55% 92%, rgba(168, 85, 247, 0.95) 0%, rgba(147, 51, 234, 0.82) 38%, rgba(99, 102, 241, 0.45) 68%, transparent 86%),
+    linear-gradient(150deg, #ffa6cb 0%, #fb7185 24%, #f97316 54%, #c084fc 84%, #9333ea 100%);
+  box-shadow:
+    0 22px 48px rgba(168, 85, 247, 0.28),
+    0 12px 28px rgba(249, 115, 22, 0.24),
+    inset 0 -14px 28px rgba(147, 51, 234, 0.48),
+    inset 0 10px 22px rgba(255, 255, 255, 0.65),
+    inset 6px 0 18px rgba(255, 166, 203, 0.45);
+  transform: translateZ(0);
+}
+
+.iridescent-orb-wrap--lg .iridescent-orb-sphere {
+  width: 164px;
+  height: 164px;
+}
+
+/* Specular glossy reflection */
+.iridescent-orb-specular {
+  position: absolute;
+  top: 8%;
+  left: 20%;
+  width: 48%;
+  height: 34%;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at 48% 38%,
+    rgba(255, 255, 255, 0.96) 0%,
+    rgba(255, 255, 255, 0.52) 42%,
+    rgba(255, 255, 255, 0.1) 72%,
+    transparent 100%
+  );
+  transform: rotate(-16deg);
+  filter: blur(1.5px);
+  pointer-events: none;
+}
+
+/* Lower-right iridescent rim reflection */
+.iridescent-orb-rim {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 82% 76%, rgba(192, 132, 252, 0.55) 0%, rgba(147, 51, 234, 0.25) 32%, transparent 60%),
+    radial-gradient(circle at 18% 72%, rgba(251, 146, 60, 0.35) 0%, transparent 45%);
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.32);
+  pointer-events: none;
+}
+
+/* Diffuse drop shadow underneath */
+.iridescent-orb-shadow {
+  width: 96px;
+  height: 18px;
+  margin-top: 12px;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse at center,
+    rgba(147, 51, 234, 0.32) 0%,
+    rgba(99, 102, 241, 0.14) 55%,
+    transparent 100%
+  );
+  filter: blur(6px);
+  animation: orb-shadow-pulse 4.2s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.iridescent-orb-wrap--lg .iridescent-orb-shadow {
+  width: 120px;
+  height: 22px;
+}
+
+@keyframes orb-shadow-pulse {
+  0%, 100% { transform: scaleX(1); opacity: 0.85; }
+  50% { transform: scaleX(0.84); opacity: 0.52; }
+}
+
+/* ── Dynamic Glowing Curved Eyes + Cursor Tracking ── */
+.iridescent-orb-eyes {
+  position: absolute;
+  top: 52%;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  color: #ffffff;
+  transform: translate3d(-50%, -50%, 0);
+  transition: transform 80ms linear;
+  will-change: transform;
+  pointer-events: none;
+}
+
+.iridescent-orb-wrap--lg .iridescent-orb-eyes {
+  gap: 22px;
+}
+
+.iridescent-eye {
+  width: 24px;
+  height: 24px;
+  filter:
+    drop-shadow(0 0 8px rgba(255, 255, 255, 0.95))
+    drop-shadow(0 2px 10px rgba(255, 255, 255, 0.65));
+  transition: transform 120ms ease;
+}
+
+.iridescent-orb-wrap--lg .iridescent-eye {
+  width: 30px;
+  height: 30px;
+}
+
+.iridescent-orb-eyes.is-blinking .iridescent-eye {
+  transform: scaleY(0.08);
+}
+
+.iridescent-orb-wrap.is-listening .iridescent-eye {
+  filter:
+    drop-shadow(0 0 12px rgba(255, 255, 255, 1))
+    drop-shadow(0 0 20px rgba(255, 166, 203, 0.85));
+}
+
+/* ── Home Orb Stage Card ── */
+.orb-stage-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 28px 20px 24px;
+  margin: -14px 0 20px;
+  border-radius: 28px;
+  background: radial-gradient(circle at 50% 35%, rgba(255, 255, 255, 0.98), rgba(246, 248, 255, 0.92));
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow:
+    0 20px 50px rgba(26, 34, 51, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+/* ── Full-Screen Modern Glassmorphic Voice Chat Mode ── */
+.glass-voice-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  padding: calc(14px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));
+  background: rgba(246, 248, 255, 0.84);
+  backdrop-filter: blur(28px) saturate(160%);
+  -webkit-backdrop-filter: blur(28px) saturate(160%);
+  overflow: hidden;
+}
+
+.glass-ambient-bg {
+  position: absolute;
+  inset: -20%;
+  z-index: -1;
+  background:
+    radial-gradient(circle at 22% 20%, rgba(255, 166, 203, 0.28), transparent 45%),
+    radial-gradient(circle at 80% 30%, rgba(99, 102, 241, 0.22), transparent 48%),
+    radial-gradient(circle at 50% 80%, rgba(249, 115, 22, 0.16), transparent 52%);
+  pointer-events: none;
+}
+
+/* Top status pill bar */
+.glass-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.glass-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 4px 16px rgba(26, 34, 51, 0.06);
+  font-size: 13px;
+  font-weight: 700;
+  color: #1a2233;
+}
+
+.glass-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0a9e7a;
+}
+
+.glass-status-dot.is-listening {
+  background: #f43f5e;
+  box-shadow: 0 0 0 4px rgba(244, 63, 94, 0.2);
+}
+
+.glass-status-dot.is-processing {
+  background: #f97316;
+  box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.2);
+}
+
+.glass-status-dot.is-speaking {
+  background: #9333ea;
+  box-shadow: 0 0 0 4px rgba(147, 51, 234, 0.2);
+}
+
+.glass-close-btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.72);
+  color: #1a2233;
+  box-shadow: 0 4px 16px rgba(26, 34, 51, 0.06);
+}
+
+/* Center stage */
+.glass-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+/* Live soundwave visualizer */
+.soundwave-visualizer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.56);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+}
+
+.soundwave-bar {
+  width: 4px;
+  height: 6px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #f43f5e, #9333ea, #6366f1);
+  opacity: 0.38;
+  transition: height 200ms ease, opacity 200ms ease;
+}
+
+.soundwave-visualizer.is-active .soundwave-bar {
+  opacity: 0.95;
+  animation: wave-bar 0.72s ease-in-out infinite alternate;
+}
+
+@keyframes wave-bar {
+  0% { height: 6px; }
+  100% { height: 24px; }
+}
+
+/* Confirmation card inside glass overlay */
+.glass-confirm-card {
+  width: 100%;
+  padding: 18px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 12px 32px rgba(26, 34, 51, 0.08);
+  text-align: center;
+}
+
+.glass-confirm-card h2 {
+  margin: 0 0 6px;
+  font-size: 16px;
+  color: #1a2233;
+}
+
+.glass-confirm-card p {
+  margin: 0 0 14px;
+  font-size: 13px;
+  color: #5b6778;
+}
+
+.glass-confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+/* Bottom voice & text dock */
+.glass-bottom-dock {
+  display: grid;
+  gap: 12px;
+  max-width: 480px;
+  width: 100%;
+  margin: 0 auto;
+  padding: 14px;
+  border-radius: 26px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid rgba(255, 255, 255, 0.95);
+  box-shadow: 0 16px 40px rgba(26, 34, 51, 0.09);
+  backdrop-filter: blur(18px);
+}
+
+.glass-text-form {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid rgba(226, 232, 240, 0.9);
+}
+
+.glass-text-form input {
+  flex: 1;
+  min-width: 0;
+  min-height: 42px;
+  border: 0;
+  background: transparent;
+  color: #1a2233;
+  font-size: 14px;
+  outline: none;
+}
+
+.glass-send-btn {
+  display: grid;
+  place-items: center;
+  flex: 0 0 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  color: #fff;
+  background: linear-gradient(135deg, #f43f5e, #9333ea);
+}
+
+.glass-dock-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.glass-mic-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex: 1;
+  min-height: 52px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 18px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #f43f5e 0%, #f97316 50%, #9333ea 100%);
+  box-shadow: 0 10px 24px rgba(147, 51, 234, 0.25);
+}
+
+.glass-mic-btn.is-listening {
+  background: linear-gradient(135deg, #dc2626, #e11d48);
+}
+
+.glass-dock-secondary {
+  min-height: 52px;
+  padding: 0 16px;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #475569;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .floating-speech-bubble,
+  .iridescent-orb-bob,
+  .iridescent-orb-shadow,
+  .soundwave-bar,
+  .iridescent-orb-btn.is-squishing {
+    animation: none !important;
+  }
+}
+

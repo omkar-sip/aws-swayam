@@ -3,6 +3,7 @@ import { getLocaleName, getMessages, locales, type Locale } from './lib/i18n'
 import { useAppStore, type Destination } from './store/appStore'
 import AuthPanel from './components/AuthPanel'
 import CameraView from './components/CameraView'
+import { VoiceChatOverlay, VoiceOrb } from './components/VoiceOrb'
 
 type IconName = 'home' | 'camera' | 'profile' | 'mic' | 'heart' | 'clock' | 'shield' | 'chevron' | 'sparkle' | 'sun' | 'moon' | 'wave'
 
@@ -89,9 +90,19 @@ function NavButton({ active, icon, label, prominent, onClick }: { active: boolea
 
 function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; setLiveMessage: (message: string) => void; navigate: (destination: Destination) => void }) {
   const { voiceState, setVoiceState, typedMessage, setTypedMessage } = useAppStore()
+  const [voiceOverlayOpen, setVoiceOverlayOpen] = useState(false)
   const timer = useRef<number | null>(null)
   const isListening = voiceState === 'listening'
   const timeGreeting = getTimeGreeting()
+
+  const bubbleText =
+    voiceState === 'idle'
+      ? 'Say "Hello Swayam"!'
+      : voiceState === 'listening'
+        ? "I'm listening..."
+        : voiceState === 'processing'
+          ? 'Thinking...'
+          : 'Speaking...'
 
   function startListening() {
     setVoiceState('listening')
@@ -111,6 +122,21 @@ function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; 
     if (timer.current) window.clearTimeout(timer.current)
     setVoiceState('idle')
     setLiveMessage(t.cancel)
+  }
+
+  function handleOrbTap() {
+    if (!voiceOverlayOpen) {
+      setVoiceOverlayOpen(true)
+      if (voiceState === 'idle') {
+        startListening()
+      }
+      return
+    }
+    if (isListening) {
+      stopListening()
+    } else {
+      startListening()
+    }
   }
 
   function submitTyped(event: React.FormEvent) {
@@ -135,28 +161,43 @@ function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; 
       </div>
     </div>
 
-    {/* Voice companion — 3D orb */}
-    <div className={`orb-card ${isListening ? 'is-listening' : ''} ${voiceState === 'processing' ? 'is-processing' : ''}`}>
-      <div className="orb-bubble" aria-hidden="true">
-        <span>{voiceState === 'idle' ? t.talk : voiceState === 'listening' ? t.stop : voiceState === 'processing' ? t.processing : t.readback}</span>
-      </div>
-      <button
-        className="orb-button"
-        onClick={isListening ? stopListening : startListening}
+    {/* Voice companion — 3D iridescent orb */}
+    <div className="orb-stage-card">
+      <VoiceOrb
+        voiceState={voiceState}
+        bubbleText={bubbleText}
+        ariaLabel={isListening ? t.stop : t.talk}
         disabled={voiceState === 'processing'}
-        aria-label={isListening ? t.stop : t.talk}
-      >
-        <div className="orb-glow" aria-hidden="true" />
-        <div className="orb-sphere">
-          <div className="orb-shine" aria-hidden="true" />
-          <div className="orb-eyes" aria-hidden="true">
-            <span className="orb-eye" />
-            <span className="orb-eye" />
-          </div>
-        </div>
-      </button>
-      {isListening && <button className="orb-cancel" onClick={cancelListening}>{t.cancel}</button>}
+        onTap={handleOrbTap}
+      />
     </div>
+
+    {voiceOverlayOpen && (
+      <VoiceChatOverlay
+        voiceState={voiceState}
+        bubbleText={bubbleText}
+        typedMessage={typedMessage}
+        readbackText={t.readback}
+        t={t}
+        onTypedChange={setTypedMessage}
+        onSubmitTyped={submitTyped}
+        onOrbTap={handleOrbTap}
+        onConfirm={() => {
+          setLiveMessage('Check-in confirmed')
+          setVoiceState('idle')
+          setVoiceOverlayOpen(false)
+        }}
+        onRetry={startListening}
+        onCancel={() => {
+          cancelListening()
+          setVoiceOverlayOpen(false)
+        }}
+        onClose={() => {
+          if (isListening) cancelListening()
+          setVoiceOverlayOpen(false)
+        }}
+      />
+    )}
 
     {/* Confirmation card */}
     {voiceState === 'ready' && <div className="confirmation-card" role="region" aria-labelledby="confirmation-title">
