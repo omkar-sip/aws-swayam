@@ -1,0 +1,33 @@
+{
+  "name": "swayam-synapse",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run src",
+    "test:rules": "firebase emulators:exec --project demo-swayam --only firestore \"vitest run tests/firestore.rules.test.ts\"",
+    "test:storage-rules": "firebase emulators:exec --project demo-swayam --only firestore,storage \"vitest run tests/storage.rules.test.ts\"",
+    "firebase:emulators": "firebase emulators:start --project demo-swayam",
+    "deploy:testing": "npm run build && firebase hosting:channel:deploy testing --project swayam-sahayak",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "firebase": "^12.19.0",
+    "react": "latest",
+    "react-dom": "latest",
+    "zustand": "latest"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
+    "@types/react": "^19.3.2",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "latest",
+    "firebase-tools": "^13.35.1",
+    "typescript": "latest",
+    "vite": "latest",
+    "vitest": "latest"
+  }
+}

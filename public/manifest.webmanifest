@@ -1,0 +1,10 @@
+{
+  "name": "Swayam — Your caring voice companion",
+  "short_name": "Swayam",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fcf9f4",
+  "theme_color": "#005685",
+  "description": "A warm, voice-first companion for conversations, reminders, and document explanations.",
+  "icons": []
+}

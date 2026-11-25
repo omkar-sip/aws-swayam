@@ -1,0 +1,42 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSenior(seniorId) {
+      return signedIn() && request.auth.uid == seniorId && request.auth.token.get('role', '') == 'senior';
+    }
+
+    function approvedDocumentScope(seniorId) {
+      let grant = firestore.get(/databases/(default)/documents/seniors/$(seniorId)/guardianGrants/$(request.auth.uid));
+      return signedIn()
+        && request.auth.token.get('role', '') == 'guardian'
+        && grant != null
+        && grant.data.status == 'approved'
+        && grant.data.scopes.documents == true;
+    }
+
+    match /seniors/{seniorId}/privateDocuments/{documentId}/{fileName} {
+      allow read: if isSenior(seniorId) || approvedDocumentScope(seniorId);
+      allow write: if isSenior(seniorId)
+        && request.resource.size < 10 * 1024 * 1024;
+    }
+
+    match /seniors/{seniorId}/privateAudio/{fileName} {
+      allow read: if isSenior(seniorId);
+      allow write: if isSenior(seniorId)
+        && request.resource.size < 25 * 1024 * 1024;
+    }
+
+    match /users/{userId}/{allPaths=**} {
+      allow read, write: if isSenior(userId);
+    }
+
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

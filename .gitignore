@@ -1,0 +1,16 @@
+node_modules/
+dist/
+functions/node_modules/
+functions/lib/
+.firebase-cli-config/
+.firebase/
+firestore-debug.log
+firebase-debug.log
+*.tsbuildinfo
+
+# Local environment files may contain Firebase configuration and must never be committed.
+.env
+.env.local
+.env.*.local
+.env.*
+!.env.example

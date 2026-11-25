@@ -1,0 +1,88 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isSenior(seniorId) {
+      return signedIn() && request.auth.uid == seniorId && request.auth.token.get('role', '') == 'senior';
+    }
+
+    function approvedScope(seniorId, scope) {
+      let grant = get(/databases/$(database)/documents/seniors/$(seniorId)/guardianGrants/$(request.auth.uid));
+      return signedIn()
+        && request.auth.token.get('role', '') == 'guardian'
+        && grant != null
+        && grant.data.status == 'approved'
+        && grant.data.scopes[scope] == true;
+    }
+
+    match /users/{userId} {
+      allow read, write: if isSenior(userId);
+    }
+
+    match /seniors/{seniorId} {
+      allow read, write: if isSenior(seniorId);
+
+      match /guardianGrants/{guardianId} {
+        allow read: if isSenior(seniorId) || (signedIn() && request.auth.uid == guardianId && request.auth.token.role == 'guardian');
+        allow create: if isSenior(seniorId)
+          && request.resource.data.seniorId == seniorId
+          && request.resource.data.guardianId == guardianId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.scopes is map;
+        allow update: if isSenior(seniorId)
+          && request.resource.data.seniorId == seniorId
+          && request.resource.data.guardianId == guardianId;
+        allow delete: if isSenior(seniorId);
+      }
+
+      match /checkins/{checkinId} {
+        allow read, write: if isSenior(seniorId) || approvedScope(seniorId, 'checkins');
+      }
+
+      match /reminders/{reminderId} {
+        allow read: if isSenior(seniorId) || approvedScope(seniorId, 'reminders');
+        // A guardian proposal must go through a trusted backend in a later phase.
+        allow create, update, delete: if isSenior(seniorId);
+      }
+
+      match /documents/{documentId} {
+        allow read: if isSenior(seniorId) || approvedScope(seniorId, 'documents');
+        allow create, update, delete: if isSenior(seniorId);
+      }
+
+      match /transcripts/{transcriptId} {
+        allow read: if isSenior(seniorId) || approvedScope(seniorId, 'transcripts');
+        allow create, update, delete: if isSenior(seniorId);
+      }
+
+      match /auditEvents/{eventId} {
+        allow read: if isSenior(seniorId);
+        // Audit events are written by trusted server code only.
+        allow write: if false;
+      }
+    }
+
+    match /roleRequests/{userId} {
+      allow read: if signedIn() && request.auth.uid == userId;
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userId == userId
+        && request.resource.data.status == 'pending'
+        && (
+          (request.resource.data.requestedRole == 'senior' && request.resource.data.guardianInviteId == null)
+          || (request.resource.data.requestedRole == 'guardian' && request.resource.data.guardianInviteId is string)
+        );
+      // Approval/rejection is trusted-server/admin work, never a client write.
+      allow update: if false;
+      allow delete: if signedIn() && request.auth.uid == userId && resource.data.status == 'pending';
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
