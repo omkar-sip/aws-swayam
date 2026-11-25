@@ -1,6 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
+import { HugeiconsIcon } from '@hugeicons/react'
+import { Home01Icon, User02Icon } from '@hugeicons/core-free-icons'
 import { getLocaleName, getMessages, locales, type Locale } from './lib/i18n'
 import { useAppStore, type Destination } from './store/appStore'
+import { useAuthStore } from './store/authStore'
+import { firebaseServices } from './lib/firebaseClient'
+import { subscribeToAuthSession } from './lib/auth'
+import { getMyRoleRequest, submitRoleRequest } from './lib/roleRequests'
 import AuthPanel from './components/AuthPanel'
 import CameraView from './components/CameraView'
 import { VoiceChatOverlay, VoiceOrb } from './components/VoiceOrb'
@@ -8,10 +14,16 @@ import { VoiceChatOverlay, VoiceOrb } from './components/VoiceOrb'
 type IconName = 'home' | 'camera' | 'profile' | 'mic' | 'heart' | 'clock' | 'shield' | 'chevron' | 'sparkle' | 'sun' | 'moon' | 'wave'
 
 function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
-  const paths: Record<IconName, React.ReactNode> = {
-    home: <><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1Z" /><path d="M9 21v-6h6v6" /></>,
-    camera: <><path d="M4 7h3l1.5-2h7L17 7h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z" /><circle cx="12" cy="13" r="3.5" /></>,
-    profile: <><circle cx="12" cy="8" r="3.5" /><path d="M4.5 21a7.5 7.5 0 0 1 15 0" /></>,
+  if (name === 'home') return <HugeiconsIcon icon={Home01Icon} size={size} strokeWidth={2} aria-hidden="true" />
+  if (name === 'profile') return <HugeiconsIcon icon={User02Icon} size={size} strokeWidth={2} aria-hidden="true" />
+  const paths: Record<Exclude<IconName, 'home' | 'profile'>, React.ReactNode> = {
+    camera: <>
+      <path d="M4 8V6a2 2 0 0 1 2-2h2" />
+      <path d="M16 4h2a2 2 0 0 1 2 2v2" />
+      <path d="M20 16v2a2 2 0 0 1-2 2h-2" />
+      <path d="M8 20H6a2 2 0 0 1-2-2v-2" />
+      <path d="M8 12h8" />
+    </>,
     mic: <><rect x="8" y="3" width="8" height="12" rx="4" /><path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" /></>,
     heart: <path d="M20.8 8.8c0 5-8.8 10.2-8.8 10.2S3.2 13.8 3.2 8.8A4.7 4.7 0 0 1 12 6a4.7 4.7 0 0 1 8.8 2.8Z" />,
     clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -27,13 +39,20 @@ function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
 
 function getTimeGreeting(): { text: string; icon: IconName } {
   const hour = new Date().getHours()
-  if (hour < 12) return { text: 'Good morning', icon: 'sun' }
-  if (hour < 17) return { text: 'Good afternoon', icon: 'sun' }
-  return { text: 'Good evening', icon: 'moon' }
+  if (hour >= 5 && hour < 12) return { text: 'Good morning', icon: 'sun' }
+  if (hour >= 12 && hour < 17) return { text: 'Good afternoon', icon: 'sun' }
+  if (hour >= 17 && hour < 21) return { text: 'Good evening', icon: 'moon' }
+  return { text: 'Good night', icon: 'moon' }
 }
 
 function App() {
   const { destination, locale, setDestination, setLocale } = useAppStore()
+  const session = useAuthStore((state) => state.session)
+  const authStatus = useAuthStore((state) => state.authStatus)
+  const setSession = useAuthStore((state) => state.setSession)
+  const setAuthError = useAuthStore((state) => state.setAuthError)
+  const setRoleRequest = useAuthStore((state) => state.setRoleRequest)
+  const setRoleRequestStatus = useAuthStore((state) => state.setRoleRequestStatus)
   const t = getMessages(locale)
   const [liveMessage, setLiveMessage] = useState('')
 
@@ -41,10 +60,62 @@ function App() {
     document.documentElement.lang = `${locale}-IN`
   }, [locale])
 
+  useEffect(() => {
+    return subscribeToAuthSession((nextSession) => {
+      setSession(nextSession)
+      if (nextSession?.role === 'unassigned') {
+        setRoleRequestStatus('loading')
+        void getMyRoleRequest().then(async (request) => {
+          if (request) {
+            setRoleRequest(request)
+            setRoleRequestStatus('submitted')
+            return
+          }
+          const { requestedRole, guardianInviteId } = useAuthStore.getState()
+          if (requestedRole && (requestedRole === 'senior' || guardianInviteId.trim())) {
+            setRoleRequestStatus('submitting')
+            await submitRoleRequest(requestedRole, guardianInviteId)
+            const saved = await getMyRoleRequest()
+            setRoleRequest(saved)
+            setRoleRequestStatus('submitted')
+          } else {
+            setRoleRequest(null)
+            setRoleRequestStatus('idle')
+          }
+        }).catch((error: unknown) => {
+          setRoleRequestStatus('error')
+          setAuthError(error instanceof Error ? error.message : t.authError)
+        })
+      } else {
+        setRoleRequest(null)
+        setRoleRequestStatus('idle')
+      }
+    }, (error) => setAuthError(error.message))
+  }, [setAuthError, setRoleRequest, setRoleRequestStatus, setSession, t.authError])
+
   function navigate(next: Destination) {
     setDestination(next)
     setLiveMessage(`${t[next]} opened`)
     window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
+  if (firebaseServices && authStatus === 'loading') {
+    return (
+      <main className="auth-gate-shell" aria-busy="true">
+        <div className="auth-loading-card">
+          <img className="auth-swayam-logo" src="/swayam_logo_no_bg.webp" alt="Swayam" />
+          <p>Checking your session…</p>
+        </div>
+      </main>
+    )
+  }
+
+  if (firebaseServices && !session) {
+    return (
+      <main className="auth-gate-shell">
+        <AuthPanel t={t} />
+      </main>
+    )
   }
 
   if (destination === 'camera') {
@@ -85,14 +156,16 @@ function App() {
 }
 
 function NavButton({ active, icon, label, prominent, onClick }: { active: boolean; icon: IconName; label: string; prominent?: boolean; onClick: () => void }) {
-  return <button className={`nav-button ${active ? 'active' : ''} ${prominent ? 'prominent' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon name={icon} size={prominent ? 28 : 23} /></span><span>{label}</span></button>
+  return <button className={`nav-button ${active ? 'active' : ''} ${prominent ? 'prominent' : ''}`} onClick={onClick} aria-label={label} aria-current={active ? 'page' : undefined}><span className="nav-icon"><Icon name={icon} size={prominent ? 24 : 22} /></span><span className="nav-label">{label}</span></button>
 }
 
 function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; setLiveMessage: (message: string) => void; navigate: (destination: Destination) => void }) {
   const { voiceState, setVoiceState, typedMessage, setTypedMessage } = useAppStore()
+  const session = useAuthStore((state) => state.session)
   const [voiceOverlayOpen, setVoiceOverlayOpen] = useState(false)
   const timer = useRef<number | null>(null)
   const isListening = voiceState === 'listening'
+  const userName = session?.user.displayName?.trim() || session?.user.email?.split('@')[0] || session?.user.phoneNumber || 'Guest'
   const timeGreeting = getTimeGreeting()
 
   const bubbleText =
@@ -148,28 +221,54 @@ function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; 
   }
 
   return <section className="view home-view" aria-labelledby="home-title">
-    {/* Hero banner */}
-    <div className="hero-banner">
-      <div className="hero-gradient" aria-hidden="true" />
-      <div className="hero-content">
-        <div className="hero-greeting">
-          <Icon name={timeGreeting.icon} size={20} />
-          <span>{timeGreeting.text}</span>
+    <div className="home-primary">
+      <div className="welcome-pill-row">
+        <div className="welcome-pill" id="home-title">
+          <span className="welcome-pill-icon" aria-hidden="true">
+            <Icon name={timeGreeting.icon} size={20} />
+          </span>
+          <span>{timeGreeting.text}, {userName}</span>
         </div>
-        <h1 id="home-title">{t.greeting}</h1>
-        <p className="hero-sub">{t.greetingSupport}</p>
       </div>
-    </div>
 
-    {/* Voice companion — 3D iridescent orb */}
-    <div className="orb-stage-card">
-      <VoiceOrb
-        voiceState={voiceState}
-        bubbleText={bubbleText}
-        ariaLabel={isListening ? t.stop : t.talk}
-        disabled={voiceState === 'processing'}
-        onTap={handleOrbTap}
-      />
+      {/* Voice companion — 3D iridescent orb */}
+      <div className="orb-stage-card">
+        <VoiceOrb
+          voiceState={voiceState}
+          bubbleText={bubbleText}
+          ariaLabel={isListening ? t.stop : t.talk}
+          disabled={voiceState === 'processing'}
+          onTap={handleOrbTap}
+        />
+      </div>
+
+      {/* Confirmation card */}
+      {voiceState === 'ready' && <div className="confirmation-card" role="region" aria-labelledby="confirmation-title">
+        <div className="confirmation-icon"><Icon name="heart" size={20} /></div>
+        <div>
+          <h2 id="confirmation-title">{t.readback}</h2>
+          <p>Nothing is saved yet. Please confirm what you want Swayam to remember.</p>
+          <div className="button-row">
+            <button className="button button-primary" onClick={() => setLiveMessage('Check-in confirmed')}>{t.yes}</button>
+            <button className="button button-secondary" onClick={startListening}>{t.change}</button>
+            <button className="button button-quiet" onClick={cancelListening}>{t.cancel}</button>
+          </div>
+        </div>
+      </div>}
+
+      {/* Typed fallback — compact inline */}
+      <form className="typed-inline" onSubmit={submitTyped}>
+        <input
+          id="typed-fallback"
+          value={typedMessage}
+          onChange={(event) => setTypedMessage(event.target.value)}
+          placeholder={t.typeInstead}
+          aria-label={t.typeInstead}
+        />
+        <button className="typed-send" type="submit" aria-label={t.send}>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
+        </button>
+      </form>
     </div>
 
     {voiceOverlayOpen && (
@@ -199,80 +298,54 @@ function HomeView({ t, setLiveMessage, navigate }: { t: Record<string, string>; 
       />
     )}
 
-    {/* Confirmation card */}
-    {voiceState === 'ready' && <div className="confirmation-card" role="region" aria-labelledby="confirmation-title">
-      <div className="confirmation-icon"><Icon name="heart" size={20} /></div>
-      <div>
-        <h2 id="confirmation-title">{t.readback}</h2>
-        <p>Nothing is saved yet. Please confirm what you want Swayam to remember.</p>
-        <div className="button-row">
-          <button className="button button-primary" onClick={() => setLiveMessage('Check-in confirmed')}>{t.yes}</button>
-          <button className="button button-secondary" onClick={startListening}>{t.change}</button>
-          <button className="button button-quiet" onClick={cancelListening}>{t.cancel}</button>
-        </div>
+    <div className="home-secondary">
+      {/* Quick action cards — visual & large */}
+      <div className="action-grid">
+        <button className="action-card action-card--wellness" onClick={() => { setLiveMessage(`${t.checkIn} opened`); startListening() }}>
+          <div className="action-card-visual">
+            <span className="action-emoji">💚</span>
+          </div>
+          <span className="action-card-label">{t.checkIn}</span>
+        </button>
+        <button className="action-card action-card--scan" onClick={() => navigate('camera')}>
+          <div className="action-card-visual">
+            <span className="action-emoji">📋</span>
+          </div>
+          <span className="action-card-label">{t.prescription}</span>
+        </button>
+        <button className="action-card action-card--reminders" onClick={() => navigate('profile')}>
+          <div className="action-card-visual">
+            <span className="action-emoji">⏰</span>
+          </div>
+          <span className="action-card-label">{t.reminders}</span>
+        </button>
+        <button className="action-card action-card--guardian" onClick={() => navigate('profile')}>
+          <div className="action-card-visual">
+            <span className="action-emoji">🛡️</span>
+          </div>
+          <span className="action-card-label">{t.guardian}</span>
+        </button>
       </div>
-    </div>}
 
-    {/* Typed fallback — compact inline */}
-    <form className="typed-inline" onSubmit={submitTyped}>
-      <input
-        id="typed-fallback"
-        value={typedMessage}
-        onChange={(event) => setTypedMessage(event.target.value)}
-        placeholder={t.typeInstead}
-        aria-label={t.typeInstead}
-      />
-      <button className="typed-send" type="submit" aria-label={t.send}>
-        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M12 5l7 7-7 7" /></svg>
-      </button>
-    </form>
-
-    {/* Quick action cards — visual & large */}
-    <div className="action-grid">
-      <button className="action-card action-card--wellness" onClick={() => { setLiveMessage(`${t.checkIn} opened`); startListening() }}>
-        <div className="action-card-visual">
-          <span className="action-emoji">💚</span>
+      {/* Reminder strip */}
+      <div className="reminder-card">
+        <div className="reminder-card-icon">
+          <Icon name="clock" size={22} />
         </div>
-        <span className="action-card-label">{t.checkIn}</span>
-      </button>
-      <button className="action-card action-card--scan" onClick={() => navigate('camera')}>
-        <div className="action-card-visual">
-          <span className="action-emoji">📋</span>
+        <div className="reminder-card-body">
+          <span className="reminder-card-eyebrow">{t.nextReminder}</span>
+          <strong>{t.reminderText}</strong>
         </div>
-        <span className="action-card-label">{t.prescription}</span>
-      </button>
-      <button className="action-card action-card--reminders" onClick={() => navigate('profile')}>
-        <div className="action-card-visual">
-          <span className="action-emoji">⏰</span>
-        </div>
-        <span className="action-card-label">{t.reminders}</span>
-      </button>
-      <button className="action-card action-card--guardian" onClick={() => navigate('profile')}>
-        <div className="action-card-visual">
-          <span className="action-emoji">🛡️</span>
-        </div>
-        <span className="action-card-label">{t.guardian}</span>
-      </button>
-    </div>
-
-    {/* Reminder strip */}
-    <div className="reminder-card">
-      <div className="reminder-card-icon">
-        <Icon name="clock" size={22} />
+        <button aria-label="Open reminders" onClick={() => navigate('profile')}>
+          <Icon name="chevron" size={20} />
+        </button>
       </div>
-      <div className="reminder-card-body">
-        <span className="reminder-card-eyebrow">{t.nextReminder}</span>
-        <strong>{t.reminderText}</strong>
-      </div>
-      <button aria-label="Open reminders" onClick={() => navigate('profile')}>
-        <Icon name="chevron" size={20} />
-      </button>
-    </div>
 
-    {/* Privacy footer */}
-    <div className="privacy-pill">
-      <Icon name="shield" size={16} />
-      <span>{t.privacyNotice}</span>
+      {/* Privacy footer */}
+      <div className="privacy-pill">
+        <Icon name="shield" size={16} />
+        <span>{t.privacyNotice}</span>
+      </div>
     </div>
   </section>
 }

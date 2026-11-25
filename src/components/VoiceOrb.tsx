@@ -38,7 +38,8 @@ type VoiceOrbProps = {
   bubbleText: string
   ariaLabel: string
   disabled?: boolean
-  size?: 'md' | 'lg'
+  size?: 'sm' | 'md' | 'lg'
+  showBubble?: boolean
   onTap: () => void
 }
 
@@ -48,6 +49,7 @@ export function VoiceOrb({
   ariaLabel,
   disabled = false,
   size = 'md',
+  showBubble = true,
   onTap,
 }: VoiceOrbProps) {
   const orbRef = useRef<HTMLButtonElement>(null)
@@ -70,7 +72,7 @@ export function VoiceOrb({
         const dx = event.clientX - centerX
         const dy = event.clientY - centerY
         const dist = Math.hypot(dx, dy) || 1
-        const maxOffset = size === 'lg' ? 10 : 8
+        const maxOffset = size === 'lg' ? 10 : size === 'sm' ? 4 : 8
         const factor = Math.min(1, dist / 260)
         const tx = (dx / dist) * maxOffset * factor
         const ty = (dy / dist) * maxOffset * factor
@@ -118,9 +120,11 @@ export function VoiceOrb({
 
   return (
     <div className={`iridescent-orb-wrap iridescent-orb-wrap--${size} is-${voiceState}`}>
-      <div className="floating-speech-bubble" role="status" aria-live="polite">
-        <span>{bubbleText}</span>
-      </div>
+      {showBubble && (
+        <div className="floating-speech-bubble" role="status" aria-live="polite">
+          <span>{bubbleText}</span>
+        </div>
+      )}
 
       <button
         ref={orbRef}
