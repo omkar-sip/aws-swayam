@@ -37,8 +37,16 @@
 .camera-shutter { display: grid; place-items: center; width: 76px; height: 76px; padding: 4px; border: 3px solid #fff; border-radius: 50%; background: transparent; }
 .camera-shutter > span { width: 100%; height: 100%; border-radius: 50%; background: #fff; transition: transform .12s ease; }
 .camera-shutter:active > span { transform: scale(.88); }
-.camera-review-actions { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.camera-review-actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; max-width: 440px; margin: 0 auto; }
+.camera-review-actions button { flex: 1 1 0; min-width: 78px; height: 44px; padding: 0 12px; white-space: nowrap; }
 .camera-review-actions a { color: #101214; border-color: #ffdc55; background: #ffdc55; }
 .camera-review-note { max-width: 360px; margin: 14px auto 0; color: #a5afb6; font-size: 11px; line-height: 1.5; text-align: center; }
 @media (min-width: 720px) { .camera-stage { width: min(100%, 1000px); justify-self: center; } .camera-toolbar { max-width: 1032px; width: 100%; justify-self: center; } }
 @media (max-height: 500px) and (orientation: landscape) { .camera-screen { grid-template-columns: minmax(0, 1fr) 220px; grid-template-rows: auto minmax(0, 1fr); } .camera-toolbar { grid-column: 1 / -1; padding-top: 8px; padding-bottom: 8px; } .camera-controls { align-self: center; padding: 8px; } .camera-mode-strip { gap: 2px; } .camera-mode-strip button { font-size: 11px; padding: 5px; } .camera-shutter { width: 64px; height: 64px; } .camera-side-action { min-width: 50px; padding-inline: 0; } .camera-gallery-icon, .camera-flip-icon { width: 40px; height: 40px; } .camera-review-actions { flex-wrap: wrap; } }
+
+.camera-held-pill { position: absolute; top: 12px; right: 12px; padding: 5px 10px; border-radius: 99px; background: #000b; color: #ffdc55; font-size: 11px; font-weight: 700; }
+.camera-held-strip { display: flex; justify-content: center; gap: 8px; margin-bottom: 6px; }
+.camera-held-thumb { position: relative; width: 44px; height: 44px; border-radius: 10px; overflow: hidden; border: 1.5px solid #ffffff40; }
+.camera-held-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.camera-held-thumb button { position: absolute; top: 1px; right: 1px; width: 16px; height: 16px; border-radius: 50%; border: 0; background: #000b; color: #fff; font-size: 11px; line-height: 1; padding: 0; }
+.camera-review-actions .camera-analyze-btn { background: linear-gradient(135deg, #f97316, #ea580c); border-color: #f97316; color: #fff; }

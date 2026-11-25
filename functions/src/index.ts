@@ -5,7 +5,7 @@ import { FieldValue, getFirestore, Timestamp } from 'firebase-admin/firestore'
 import { HttpsError, onCall, onRequest, type CallableRequest } from 'firebase-functions/v2/https'
 import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { cutoffMillis, retentionPolicy } from './retention.js'
-import { classifyIntent, hashProviderEventId, idempotencyToken, mockVoiceResponse, normalizeMetaEvents, providerStatus, sendWhatsAppText, syntheticDocumentResult, verifyMetaSignature, type SupportedLocale } from './integrations.js'
+import { analyzeDocumentWithGemini, classifyIntent, detectRequestedLocale, hashProviderEventId, idempotencyToken, mockVoiceResponse, normalizeMetaEvents, orchestrateWithGemini, providerStatus, sendWhatsAppText, synthesizeWithSarvam, syntheticDocumentResult, transcribeWithSarvam, verifyMetaSignature, type ChatHistoryTurn, type DocumentImageInput, type SupportedLocale } from './integrations.js'
 import { hasActiveConsentScope } from './authorization.js'
 
 initializeApp()
@@ -149,26 +149,172 @@ export const revokeGuardianInvite = onCall(callableOptions, async (request) => {
 
 const supportedLocales: SupportedLocale[] = ['en-IN', 'hi-IN', 'mr-IN', 'kn-IN']
 
-/** Provider-neutral voice turn. Uses a deterministic mock until a backend key is configured. */
+/** Voice turn: Sarvam STT (if audio provided) -> Gemini orchestration -> optional Sarvam TTS. */
 export const voiceTurn = onCall(callableOptions, async (request) => {
   const user = requireUser(request)
-  const transcript = typeof request.data?.transcript === 'string' ? request.data.transcript.trim().slice(0, 2000) : ''
-  const locale = supportedLocales.includes(request.data?.locale as SupportedLocale) ? request.data.locale as SupportedLocale : 'en-IN'
-  const response = mockVoiceResponse(transcript, locale)
+  const locale = supportedLocales.includes(request.data?.locale as SupportedLocale) ? request.data.locale as SupportedLocale : 'hi-IN'
+  let transcript = typeof request.data?.transcript === 'string' ? request.data.transcript.trim().slice(0, 2000) : ''
+  const audioBase64 = typeof request.data?.audioBase64 === 'string' ? request.data.audioBase64 : ''
+  const mimeType = typeof request.data?.mimeType === 'string' ? request.data.mimeType : 'audio/webm'
+  const includeTts = request.data?.includeTts !== false
+  const history = Array.isArray(request.data?.history) ? (request.data.history as ChatHistoryTurn[]) : []
+
+  let sttProvider: string | null = null
+  if (!transcript && audioBase64) {
+    const stt = await transcribeWithSarvam(audioBase64, mimeType, locale)
+    transcript = stt.transcript.slice(0, 2000)
+    sttProvider = stt.provider
+  }
+
+  const requestedLocale = detectRequestedLocale(transcript)
+  const effectiveLocale = requestedLocale ?? locale
+  const response = await orchestrateWithGemini(transcript, effectiveLocale, history)
+  const finalLocale = (supportedLocales.includes(response.locale as SupportedLocale) ? response.locale : effectiveLocale) as SupportedLocale
   const confirmationToken = response.requiresConfirmation ? idempotencyToken() : null
   if (confirmationToken) {
     await db.doc(`users/${user.uid}/pendingActions/${confirmationToken}`).set({
       schemaVersion: 1,
       userId: user.uid,
       action: response.candidate.intent,
-      locale,
+      entities: response.candidate.entities,
+      locale: finalLocale,
       responseText: response.responseText,
       status: 'pending',
       createdAt: FieldValue.serverTimestamp(),
       expiresAt: Timestamp.fromMillis(Date.now() + 10 * 60 * 1000),
     })
   }
-  return { ...response, confirmationToken, providerStatus: providerStatus() }
+  const audioBase64Out = includeTts ? await synthesizeWithSarvam(response.responseText, finalLocale) : null
+  return { ...response, locale: finalLocale, sttProvider, audioBase64: audioBase64Out, confirmationToken, providerStatus: providerStatus() }
+})
+
+/** Executes a confirmed voice action (check-in, reminder, or guardian help request). */
+export const confirmVoiceAction = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  const confirmationToken = typeof request.data?.confirmationToken === 'string' ? request.data.confirmationToken.trim() : ''
+  if (!confirmationToken || request.data?.confirmed !== true) {
+    throw new HttpsError('invalid-argument', 'A confirmed action is required.')
+  }
+  const pendingRef = db.doc(`users/${user.uid}/pendingActions/${confirmationToken}`)
+  const pendingSnap = await pendingRef.get()
+  const pendingData = pendingSnap.data()
+  if (!pendingSnap.exists || !pendingData || pendingData.status !== 'pending') {
+    throw new HttpsError('failed-precondition', 'That confirmation has expired or was already used.')
+  }
+  if (!(pendingData.expiresAt instanceof Timestamp) || pendingData.expiresAt.toMillis() < Date.now()) {
+    throw new HttpsError('deadline-exceeded', 'That confirmation has expired.')
+  }
+
+  const action = pendingData.action as string
+  const entities = (pendingData.entities ?? {}) as Record<string, string>
+
+  if (action === 'create_reminder') {
+    const title = (entities.title || pendingData.responseText || 'Reminder').slice(0, 160)
+    const localTime = (entities.localTime || 'Today').slice(0, 80)
+    const reminderRef = db.doc(`seniors/${user.uid}/reminders/${confirmationToken}`)
+    await db.runTransaction(async (tx) => {
+      tx.set(reminderRef, {
+        schemaVersion: 1,
+        seniorId: user.uid,
+        creatorUid: user.uid,
+        title,
+        localTime,
+        timezone: 'Asia/Kolkata',
+        status: 'approved',
+        createdAt: FieldValue.serverTimestamp(),
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      tx.update(pendingRef, { status: 'confirmed', confirmedAt: FieldValue.serverTimestamp() })
+      tx.set(db.collection(`seniors/${user.uid}/auditEvents`).doc(), auditEvent(user.uid, user.uid, 'reminder_approved', 'reminder', confirmationToken, 'voice_reminder'))
+    })
+    return { status: 'confirmed', action, recordId: confirmationToken }
+  }
+
+  if (action === 'help_guardian') {
+    const helpRef = db.doc(`seniors/${user.uid}/helpRequests/${confirmationToken}`)
+    await db.runTransaction(async (tx) => {
+      tx.set(helpRef, {
+        schemaVersion: 1,
+        seniorId: user.uid,
+        summary: (entities.summary || pendingData.responseText || 'Guardian help requested').slice(0, 500),
+        status: 'queued',
+        createdAt: FieldValue.serverTimestamp(),
+      })
+      tx.update(pendingRef, { status: 'confirmed', confirmedAt: FieldValue.serverTimestamp() })
+      tx.set(db.collection(`seniors/${user.uid}/auditEvents`).doc(), auditEvent(user.uid, user.uid, 'notification_sent', 'help_request', confirmationToken, 'guardian_help'))
+    })
+    return { status: 'confirmed', action, recordId: confirmationToken }
+  }
+
+  const checkinRef = db.doc(`seniors/${user.uid}/checkins/${confirmationToken}`)
+  await db.runTransaction(async (tx) => {
+    tx.set(checkinRef, {
+      schemaVersion: 1,
+      type: 'self_reported',
+      summary: (entities.summary || pendingData.responseText || '').slice(0, 500),
+      source: 'voice_or_text',
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    tx.update(pendingRef, { status: 'confirmed', confirmedAt: FieldValue.serverTimestamp() })
+    tx.set(db.collection(`seniors/${user.uid}/auditEvents`).doc(), auditEvent(user.uid, user.uid, 'checkin_confirmed', 'checkin', confirmationToken, 'daily_checkin'))
+  })
+  return { status: 'confirmed', action: 'check_in', recordId: confirmationToken }
+})
+
+/** Saves a completed voice conversation session to the user's server-side history. */
+export const saveConversation = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  const sessionId = typeof request.data?.sessionId === 'string' ? request.data.sessionId.trim().slice(0, 80) : ''
+  const title = typeof request.data?.title === 'string' ? request.data.title.trim().slice(0, 120) : 'Swayam conversation'
+  const rawMessages = Array.isArray(request.data?.messages) ? request.data.messages : []
+  const messages = rawMessages
+    .filter((item: unknown): item is { role: 'user' | 'assistant'; text: string; timestamp?: string } => {
+      if (!item || typeof item !== 'object') return false
+      const m = item as Record<string, unknown>
+      return (m.role === 'user' || m.role === 'assistant') && typeof m.text === 'string' && m.text.trim().length > 0
+    })
+    .slice(0, 40)
+    .map((m: { role: 'user' | 'assistant'; text: string; timestamp?: string }) => ({
+      role: m.role,
+      text: m.text.trim().slice(0, 1000),
+      timestamp: typeof m.timestamp === 'string' ? m.timestamp : new Date().toISOString(),
+    }))
+
+  if (!sessionId || messages.length === 0) {
+    throw new HttpsError('invalid-argument', 'A valid sessionId and non-empty messages are required.')
+  }
+
+  await db.doc(`users/${user.uid}/conversations/${sessionId}`).set(
+    {
+      schemaVersion: 1,
+      userId: user.uid,
+      title,
+      messages,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  )
+  return { status: 'saved', sessionId, messageCount: messages.length }
+})
+
+/** Lists the signed-in user's recent saved conversations. */
+export const listConversations = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  const snap = await db
+    .collection(`users/${user.uid}/conversations`)
+    .orderBy('updatedAt', 'desc')
+    .limit(20)
+    .get()
+  const conversations = snap.docs.map((doc) => {
+    const data = doc.data()
+    return {
+      sessionId: doc.id,
+      title: typeof data.title === 'string' ? data.title : 'Conversation',
+      messages: Array.isArray(data.messages) ? data.messages : [],
+      updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toDate().toISOString() : new Date().toISOString(),
+    }
+  })
+  return { conversations }
 })
 
 /** Server-confirmed check-in write. A transcript is not persisted by default. */
@@ -190,13 +336,94 @@ export const confirmCheckin = onCall(callableOptions, async (request) => {
   return { status: 'confirmed', checkinId: confirmationToken }
 })
 
-/** Synthetic-first document contract; real OCR adapters must be added behind this boundary. */
+/** In-memory Gemini Vision document/label analysis with strict AI Constraints. */
 export const analyzeDocument = onCall(callableOptions, async (request) => {
   const user = requireUser(request)
-  if (!hasRole(request, 'senior')) throw new HttpsError('permission-denied', 'Only an approved senior can analyze a document.')
   const mode = request.data?.mode
-  if (mode !== 'prescription' && mode !== 'food' && mode !== 'lab') throw new HttpsError('invalid-argument', 'Choose a supported document mode.')
-  return { status: 'ready', ownerId: user.uid, result: syntheticDocumentResult(mode), providerStatus: providerStatus() }
+  if (mode !== 'prescription' && mode !== 'food' && mode !== 'lab') {
+    throw new HttpsError('invalid-argument', 'Choose a supported document mode.')
+  }
+  const rawImages = Array.isArray(request.data?.images) ? request.data.images : []
+  const images: DocumentImageInput[] = rawImages
+    .filter((img: unknown): img is { base64: string; mimeType?: string } => {
+      if (!img || typeof img !== 'object') return false
+      const candidate = img as Record<string, unknown>
+      return typeof candidate.base64 === 'string' && candidate.base64.length > 0 && candidate.base64.length < 4_000_000
+    })
+    .slice(0, 3)
+    .map((img: { base64: string; mimeType?: string }) => ({
+      base64: img.base64,
+      mimeType: typeof img.mimeType === 'string' ? img.mimeType : 'image/jpeg',
+    }))
+
+  if (images.length === 0) {
+    return { status: 'ready', ownerId: user.uid, result: syntheticDocumentResult(mode), providerStatus: providerStatus() }
+  }
+
+  const locale = supportedLocales.includes(request.data?.locale as SupportedLocale)
+    ? (request.data.locale as SupportedLocale)
+    : 'en-IN'
+  const result = await analyzeDocumentWithGemini({
+    mode,
+    images,
+    productName: typeof request.data?.productName === 'string' ? request.data.productName.slice(0, 120) : undefined,
+    allergies: typeof request.data?.allergies === 'string' ? request.data.allergies.slice(0, 240) : undefined,
+    conditions: typeof request.data?.conditions === 'string' ? request.data.conditions.slice(0, 240) : undefined,
+    notes: typeof request.data?.notes === 'string' ? request.data.notes.slice(0, 240) : undefined,
+    locale,
+  })
+  if (result.isValid) {
+    await db.collection(`users/${user.uid}/scanHistory`).add({
+      schemaVersion: 1,
+      userId: user.uid,
+      mode,
+      tag: result.tag,
+      verdict: result.verdict,
+      headline: result.headline,
+      items: result.items,
+      spokenSummary: result.spokenSummary ?? result.headline,
+      locale,
+      createdAt: FieldValue.serverTimestamp(),
+    })
+  }
+  return { status: 'ready', ownerId: user.uid, result, providerStatus: providerStatus() }
+})
+
+/** Lists the signed-in user's saved scan & voice summary history. */
+export const listScanHistory = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  const snap = await db
+    .collection(`users/${user.uid}/scanHistory`)
+    .orderBy('createdAt', 'desc')
+    .limit(25)
+    .get()
+  const history = snap.docs.map((doc) => {
+    const data = doc.data()
+    return {
+      id: doc.id,
+      mode: typeof data.mode === 'string' ? data.mode : 'prescription',
+      tag: typeof data.tag === 'string' ? data.tag : '',
+      verdict: typeof data.verdict === 'string' ? data.verdict : 'caution',
+      headline: typeof data.headline === 'string' ? data.headline : 'Summary',
+      items: Array.isArray(data.items) ? data.items : [],
+      spokenSummary: typeof data.spokenSummary === 'string' ? data.spokenSummary : '',
+      locale: typeof data.locale === 'string' ? data.locale : 'en-IN',
+      createdAt: data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : new Date().toISOString(),
+    }
+  })
+  return { history }
+})
+
+/** Synthesizes short text into native-language speech via Sarvam AI. */
+export const speakText = onCall(callableOptions, async (request) => {
+  requireUser(request)
+  const text = typeof request.data?.text === 'string' ? request.data.text.trim().slice(0, 480) : ''
+  const locale = supportedLocales.includes(request.data?.locale as SupportedLocale)
+    ? (request.data.locale as SupportedLocale)
+    : 'en-IN'
+  if (!text) throw new HttpsError('invalid-argument', 'Text is required.')
+  const audioBase64 = await synthesizeWithSarvam(text, locale)
+  return { audioBase64 }
 })
 
 /** Creates a reminder proposal. Guardian proposals are always pending senior review. */

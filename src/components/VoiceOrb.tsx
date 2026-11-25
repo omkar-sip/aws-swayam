@@ -165,18 +165,30 @@ export function VoiceOrb({
   )
 }
 
+export type OverlayMessage = {
+  role: 'user' | 'assistant'
+  text: string
+  timestamp: string
+}
+
 type VoiceChatOverlayProps = {
   voiceState: OrbVoiceState
   bubbleText: string
   typedMessage: string
   readbackText: string
+  heardTranscript?: string
+  voiceError?: string
+  messages?: OverlayMessage[]
+  suggestions?: string[]
   t: Record<string, string>
   onTypedChange: (value: string) => void
   onSubmitTyped: (event: FormEvent) => void
+  onSuggestionTap?: (text: string) => void
   onOrbTap: () => void
   onConfirm: () => void
   onRetry: () => void
   onCancel: () => void
+  onNewChat: () => void
   onClose: () => void
 }
 
@@ -185,17 +197,31 @@ export function VoiceChatOverlay({
   bubbleText,
   typedMessage,
   readbackText,
+  heardTranscript,
+  voiceError,
+  messages = [],
+  suggestions = [],
   t,
   onTypedChange,
   onSubmitTyped,
+  onSuggestionTap,
   onOrbTap,
   onConfirm,
   onRetry,
   onCancel,
+  onNewChat,
   onClose,
 }: VoiceChatOverlayProps) {
   const isListening = voiceState === 'listening'
   const isActiveWave = voiceState === 'listening' || voiceState === 'speaking' || voiceState === 'processing'
+  const hasThread = voiceState !== 'listening' && voiceState !== 'ready' && messages.length > 0
+  const threadRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (threadRef.current) {
+      threadRef.current.scrollTop = threadRef.current.scrollHeight
+    }
+  }, [messages.length, voiceState])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -215,31 +241,41 @@ export function VoiceChatOverlay({
           <span className={`glass-status-dot is-${voiceState}`} />
           <span>
             {voiceState === 'listening'
-              ? 'Listening'
+              ? t.statusListening
               : voiceState === 'processing'
-                ? 'Thinking'
+                ? t.statusThinking
                 : voiceState === 'speaking'
-                  ? 'Speaking'
+                  ? t.statusSpeaking
                   : voiceState === 'ready'
-                    ? 'Confirm'
-                    : 'Swayam Ready'}
+                    ? t.statusConfirm
+                    : t.statusReady}
           </span>
         </div>
-        <button type="button" className="glass-close-btn" onClick={onClose} aria-label="Close voice mode">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
-            <path d="M18 6 6 18M6 6l12 12" />
-          </svg>
-        </button>
+        <div className="glass-topbar-actions">
+          {messages.length > 0 && (
+            <button type="button" className="glass-new-chat-btn" onClick={onNewChat} aria-label="Start new chat">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round">
+                <path d="M12 5v14M5 12h14" />
+              </svg>
+              <span>New chat</span>
+            </button>
+          )}
+          <button type="button" className="glass-close-btn" onClick={onClose} aria-label="Close voice mode">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       {/* Center stage: 3D Orb + Live Soundwave */}
-      <div className="glass-stage">
+      <div className={`glass-stage ${hasThread ? 'has-thread' : ''}`}>
         <VoiceOrb
           voiceState={voiceState}
           bubbleText={bubbleText}
           ariaLabel={isListening ? t.stop : t.talk}
           disabled={voiceState === 'processing'}
-          size="lg"
+          size={messages.length > 0 ? 'sm' : 'lg'}
           onTap={onOrbTap}
         />
 
@@ -249,15 +285,61 @@ export function VoiceChatOverlay({
           ))}
         </div>
 
-        {voiceState === 'ready' && (
+        {voiceError && (
+          <div className="glass-confirm-card" role="alert">
+            <p style={{ color: '#b91c1c', marginBottom: 0 }}>{voiceError}</p>
+          </div>
+        )}
+
+        {voiceState === 'listening' && heardTranscript && (
+          <div className="glass-confirm-card" role="status" aria-live="polite">
+            <p style={{ fontSize: 12, marginBottom: 4 }}>{t.liveTranscript}</p>
+            <h2 style={{ marginBottom: 0 }}>“{heardTranscript}”</h2>
+          </div>
+        )}
+
+        {voiceState !== 'listening' && voiceState === 'ready' && (
           <div className="glass-confirm-card" role="region" aria-labelledby="glass-confirm-title">
+            {heardTranscript && <p style={{ fontSize: 12, marginBottom: 6 }}>You said: “{heardTranscript}”</p>}
             <h2 id="glass-confirm-title">{readbackText}</h2>
-            <p>Nothing is saved yet. Please confirm what you want Swayam to remember.</p>
             <div className="glass-confirm-actions">
-              <button type="button" className="button button-primary" onClick={onConfirm}>{t.yes}</button>
-              <button type="button" className="button button-secondary" onClick={onRetry}>{t.change}</button>
-              <button type="button" className="button button-quiet" onClick={onCancel}>{t.cancel}</button>
+              <button type="button" className="button button-primary" onClick={onConfirm} aria-label={t.yes}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
+                <span>{t.yes}</span>
+              </button>
+              <button type="button" className="button button-secondary" onClick={onRetry} aria-label="Retry">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
+                <span>Retry</span>
+              </button>
+              <button type="button" className="button button-quiet" onClick={onCancel} aria-label={t.cancel}>
+                <span>{t.cancel}</span>
+              </button>
             </div>
+          </div>
+        )}
+
+        {hasThread && (
+          <div ref={threadRef} className="glass-chat-thread" aria-label="Conversation">
+            {messages.slice(-12).map((msg, idx) => (
+              <div key={idx} className={`glass-chat-msg is-${msg.role}`}>
+                <span>{msg.text}</span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {suggestions.length > 0 && voiceState !== 'listening' && voiceState !== 'processing' && onSuggestionTap && (
+          <div className="glass-suggestions" role="group" aria-label="Suggested actions">
+            {suggestions.slice(0, 3).map((item, idx) => (
+              <button
+                key={`${item}-${idx}`}
+                type="button"
+                className="glass-suggestion-chip"
+                onClick={() => onSuggestionTap(item)}
+              >
+                {item}
+              </button>
+            ))}
           </div>
         )}
       </div>
@@ -279,24 +361,46 @@ export function VoiceChatOverlay({
         </form>
 
         <div className="glass-dock-controls">
-          {isListening && (
-            <button type="button" className="glass-dock-secondary" onClick={onCancel}>
-              {t.cancel}
+          {isListening ? (
+            <>
+              <button
+                type="button"
+                className="glass-done-btn"
+                onClick={onOrbTap}
+                aria-label="Done speaking, process message"
+              >
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+                <span>Done</span>
+              </button>
+              <button
+                type="button"
+                className="glass-cancel-btn"
+                onClick={onCancel}
+                aria-label="Cancel recording"
+              >
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+                <span>{t.cancel}</span>
+              </button>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="glass-mic-btn"
+              onClick={onOrbTap}
+              disabled={voiceState === 'processing'}
+              aria-label={t.talk}
+            >
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="8" y="3" width="8" height="12" rx="4" />
+                <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
+              </svg>
+              <span>{t.talk}</span>
             </button>
           )}
-          <button
-            type="button"
-            className={`glass-mic-btn ${isListening ? 'is-listening' : ''}`}
-            onClick={onOrbTap}
-            disabled={voiceState === 'processing'}
-            aria-label={isListening ? t.stop : t.talk}
-          >
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <rect x="8" y="3" width="8" height="12" rx="4" />
-              <path d="M5 11a7 7 0 0 0 14 0M12 18v3M9 21h6" />
-            </svg>
-            <span>{isListening ? t.stop : t.talk}</span>
-          </button>
         </div>
       </footer>
     </div>

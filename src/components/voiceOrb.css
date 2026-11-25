@@ -280,8 +280,11 @@
   inset: 0;
   z-index: 60;
   display: grid;
-  grid-template-rows: auto 1fr auto;
-  padding: calc(14px + env(safe-area-inset-top)) 20px calc(22px + env(safe-area-inset-bottom));
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 10px;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: calc(10px + env(safe-area-inset-top)) 16px calc(14px + env(safe-area-inset-bottom));
   background: rgba(246, 248, 255, 0.84);
   backdrop-filter: blur(28px) saturate(160%);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
@@ -363,10 +366,18 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
+  gap: 14px;
+  min-height: 0;
+  height: 100%;
   max-width: 480px;
   width: 100%;
   margin: 0 auto;
+  overflow: hidden;
+}
+
+.glass-stage.has-thread {
+  justify-content: flex-start;
+  padding-top: 4px;
 }
 
 /* Live soundwave visualizer */
@@ -433,17 +444,34 @@
 
 /* Bottom voice & text dock */
 .glass-bottom-dock {
+  position: relative;
   display: grid;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
   max-width: 480px;
   width: 100%;
   margin: 0 auto;
-  padding: 14px;
-  border-radius: 26px;
-  background: rgba(255, 255, 255, 0.76);
-  border: 1px solid rgba(255, 255, 255, 0.95);
+  padding: 12px 12px 10px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0.86) 32%, rgba(255, 255, 255, 0.94) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 16px 40px rgba(26, 34, 51, 0.09);
-  backdrop-filter: blur(18px);
+  backdrop-filter: blur(22px) saturate(150%);
+  -webkit-backdrop-filter: blur(22px) saturate(150%);
+}
+
+.glass-bottom-dock::before {
+  content: '';
+  position: absolute;
+  top: -12px;
+  left: 8px;
+  right: 8px;
+  height: 14px;
+  border-radius: 22px 22px 0 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.36) 100%);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  pointer-events: none;
 }
 
 .glass-text-form {
@@ -465,6 +493,16 @@
   color: #1a2233;
   font-size: 14px;
   outline: none;
+}
+
+.glass-text-form input:focus,
+.glass-text-form input:focus-visible {
+  outline: none;
+}
+
+.glass-text-form:focus-within {
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.16);
 }
 
 .glass-send-btn {
@@ -535,3 +573,114 @@
   }
 }
 
+
+.glass-topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.glass-new-chat-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.78);
+  color: #1a2233;
+  font-size: 13px;
+  font-weight: 700;
+  box-shadow: 0 4px 16px rgba(26, 34, 51, 0.06);
+}
+
+.glass-chat-thread {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 2px 8px;
+}
+
+.glass-chat-msg {
+  max-width: 88%;
+  padding: 10px 14px;
+  border-radius: 18px;
+  font-size: 14px;
+  line-height: 1.45;
+  box-shadow: 0 4px 14px rgba(26, 34, 51, 0.06);
+}
+
+.glass-chat-msg.is-user {
+  align-self: flex-end;
+  background: rgba(255, 247, 237, 0.92);
+  color: #7c2d12;
+  border: 1px solid rgba(251, 146, 60, 0.3);
+}
+
+.glass-chat-msg.is-assistant {
+  align-self: flex-start;
+  background: rgba(255, 255, 255, 0.88);
+  color: #1a2233;
+  border: 1px solid rgba(255, 255, 255, 0.95);
+}
+
+.glass-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  flex-shrink: 0;
+}
+
+.glass-suggestion-chip {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(234, 88, 12, 0.25);
+  background: rgba(255, 247, 237, 0.92);
+  color: #c2410c;
+  font-size: 12.5px;
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(26, 34, 51, 0.05);
+}
+
+.glass-done-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  box-shadow: 0 8px 20px rgba(22, 163, 74, 0.28);
+}
+
+.glass-cancel-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex: 1;
+  min-height: 52px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 18px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%);
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.26);
+}

@@ -103,6 +103,30 @@ const en: Messages = {
   forgotPassword: 'Forgot password?',
   emailVerificationPending: 'Please verify your email before using protected features.',
   resendVerification: 'Resend verification email',
+  orbIdle: 'Say "Hello"!',
+  orbListening: "I'm listening...",
+  orbThinking: 'Thinking...',
+  orbSpeaking: 'Speaking...',
+  statusListening: 'Listening',
+  statusThinking: 'Thinking',
+  statusSpeaking: 'Speaking',
+  statusConfirm: 'Confirm',
+  statusReady: 'Swayam Ready',
+  liveTranscript: 'Live transcript',
+  authWhoAreYou: 'Who are you?',
+  authUser: 'User',
+  authGuardian: 'Guardian',
+  authContinue: 'Continue',
+  authInvitePlaceholder: 'Invite code (optional)',
+  authPhoneTab: 'Phone',
+  authEmailTab: 'Email',
+  authPhoneSignIn: 'Phone Sign in',
+  authFullName: 'Full name',
+  authOr: 'or',
+  authSubmit: 'Submit',
+  authPleaseWait: 'Please wait…',
+  authSignInShort: 'Sign in',
+  authOtpPlaceholder: '6-digit OTP',
 }
 
 const hi: Messages = {
@@ -112,6 +136,15 @@ const hi: Messages = {
   checkIn: 'आप कैसे हैं?', reminders: 'मेरे रिमाइंडर', cameraTitle: 'आप मुझे क्या पढ़कर सुनाना चाहेंगे?',
   prescription: 'पर्ची', food: 'खाने का लेबल', lab: 'लैब रिपोर्ट', takePhoto: 'फ़ोटो लें', chooseImage: 'तस्वीर चुनें',
   profileTitle: 'आपकी जगह', guardian: 'अभिभावक और शेयरिंग', language: 'भाषा और सुविधा', privacy: 'गोपनीयता', help: 'मदद',
+  orbIdle: '"हैलो" बोलें!', orbListening: 'मैं सुन रहा हूँ...', orbThinking: 'सोच रहा हूँ...', orbSpeaking: 'बोल रहा हूँ...',
+  statusListening: 'सुन रहा हूँ', statusThinking: 'सोच रहा हूँ', statusSpeaking: 'बोल रहा हूँ', statusConfirm: 'पुष्टि करें', statusReady: 'स्वयम् तैयार',
+  liveTranscript: 'लाइव ट्रांसक्रिप्ट',
+  authWhoAreYou: 'आप कौन हैं?', authUser: 'उपयोगकर्ता', authGuardian: 'अभिभावक', authContinue: 'आगे बढ़ें',
+  authInvitePlaceholder: 'इनवाइट कोड (वैकल्पिक)', authPhoneTab: 'फ़ोन', authEmailTab: 'ईमेल',
+  authPhoneSignIn: 'फ़ोन से साइन इन करें', authFullName: 'पूरा नाम', email: 'ईमेल', password: 'पासवर्ड',
+  phone: 'फ़ोन नंबर', sendCode: 'कोड भेजें', verificationCode: 'सत्यापन कोड', verifyCode: 'कोड सत्यापित करें',
+  createAccount: 'खाता बनाएं', forgotPassword: 'पासवर्ड भूल गए?', signOut: 'साइन आउट',
+  authOr: 'या', authSubmit: 'जमा करें', authPleaseWait: 'कृपया प्रतीक्षा करें…', authSignInShort: 'साइन इन', authOtpPlaceholder: '6-अंकीय OTP',
 }
 
 const mr: Messages = {
@@ -121,6 +154,15 @@ const mr: Messages = {
   checkIn: 'तुम्हाला कसे वाटते?', reminders: 'माझे स्मरणपत्र', cameraTitle: 'तुम्हाला मला काय वाचून दाखवायचे आहे?',
   prescription: 'प्रिस्क्रिप्शन', food: 'अन्न लेबल', lab: 'लॅब रिपोर्ट', takePhoto: 'फोटो काढा', chooseImage: 'चित्र निवडा',
   profileTitle: 'तुमची जागा', guardian: 'पालक आणि शेअरिंग', language: 'भाषा आणि सुविधा', privacy: 'गोपनीयता', help: 'मदत',
+  orbIdle: '"हॅलो" बोला!', orbListening: 'मी ऐकत आहे...', orbThinking: 'विचार करत आहे...', orbSpeaking: 'बोलत आहे...',
+  statusListening: 'ऐकत आहे', statusThinking: 'विचार करत आहे', statusSpeaking: 'बोलत आहे', statusConfirm: 'पुष्टी करा', statusReady: 'स्वयम् तयार',
+  liveTranscript: 'लाइव्ह ट्रान्सक्रिप्ट',
+  authWhoAreYou: 'तुम्ही कोण आहात?', authUser: 'वापरकर्ता', authGuardian: 'पालक', authContinue: 'पुढे जा',
+  authInvitePlaceholder: 'निमंत्रण कोड (ऐच्छिक)', authPhoneTab: 'फोन', authEmailTab: 'ईमेल',
+  authPhoneSignIn: 'फोनने साइन इन करा', authFullName: 'पूर्ण नाव', email: 'ईमेल', password: 'पासवर्ड',
+  phone: 'फोन नंबर', sendCode: 'कोड पाठवा', verificationCode: 'पडताळणी कोड', verifyCode: 'कोड तपासा',
+  createAccount: 'खाते तयार करा', forgotPassword: 'पासवर्ड विसरलात?', signOut: 'साइन आउट',
+  authOr: 'किंवा', authSubmit: 'सबमिट करा', authPleaseWait: 'कृपया प्रतीक्षा करा…', authSignInShort: 'साइन इन', authOtpPlaceholder: '6-अंकी OTP',
 }
 
 const kn: Messages = {
@@ -130,6 +172,15 @@ const kn: Messages = {
   checkIn: 'ನಿಮಗೆ ಹೇಗಿದೆ?', reminders: 'ನನ್ನ ಜ್ಞಾಪನೆಗಳು', cameraTitle: 'ನಾನು ಏನು ಓದಿ ಹೇಳಲಿ?',
   prescription: 'ಪ್ರಿಸ್ಕ್ರಿಪ್ಷನ್', food: 'ಆಹಾರದ ಲೇಬಲ್', lab: 'ಲ್ಯಾಬ್ ವರದಿ', takePhoto: 'ಫೋಟೋ ತೆಗೆದುಕೊಳ್ಳಿ', chooseImage: 'ಚಿತ್ರ ಆಯ್ಕೆಮಾಡಿ',
   profileTitle: 'ನಿಮ್ಮ ಸ್ಥಳ', guardian: 'ಗಾರ್ಡಿಯನ್ ಮತ್ತು ಹಂಚಿಕೆ', language: 'ಭಾಷೆ ಮತ್ತು ಸೌಲಭ್ಯ', privacy: 'ಗೌಪ್ಯತೆ', help: 'ಸಹಾಯ',
+  orbIdle: '"ಹಲೋ" ಎನ್ನಿ!', orbListening: 'ನಾನು ಕೇಳುತ್ತಿದ್ದೇನೆ...', orbThinking: 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ...', orbSpeaking: 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ...',
+  statusListening: 'ಕೇಳುತ್ತಿದ್ದೇನೆ', statusThinking: 'ಯೋಚಿಸುತ್ತಿದ್ದೇನೆ', statusSpeaking: 'ಮಾತನಾಡುತ್ತಿದ್ದೇನೆ', statusConfirm: 'ದೃಢೀಕರಿಸಿ', statusReady: 'ಸ್ವಯಂ ಸಿದ್ಧ',
+  liveTranscript: 'ನೇರ ಪ್ರತಿಲೇಖನ',
+  authWhoAreYou: 'ನೀವು ಯಾರು?', authUser: 'ಬಳಕೆದಾರರು', authGuardian: 'ಪೋಷಕರು', authContinue: 'ಮುಂದುವರಿಯಿರಿ',
+  authInvitePlaceholder: 'ಆಹ್ವಾನ ಕೋಡ್ (ಐಚ್ಛಿಕ)', authPhoneTab: 'ಫೋನ್', authEmailTab: 'ಇಮೇಲ್',
+  authPhoneSignIn: 'ಫೋನ್ ಸೈನ್ ಇನ್', authFullName: 'ಪೂರ್ಣ ಹೆಸರು', email: 'ಇಮೇಲ್', password: 'ಪಾಸ್‌ವರ್ಡ್',
+  phone: 'ಫೋನ್ ಸಂಖ್ಯೆ', sendCode: 'ಕೋಡ್ ಕಳುಹಿಸಿ', verificationCode: 'ಪರಿಶೀಲನೆ ಕೋಡ್', verifyCode: 'ಕೋಡ್ ಪರಿಶೀಲಿಸಿ',
+  createAccount: 'ಖಾತೆ ತೆರೆಯಿರಿ', forgotPassword: 'ಪಾಸ್‌ವರ್ಡ್ ಮರೆತಿರಾ?', signOut: 'ಸೈನ್ ಔಟ್',
+  authOr: 'ಅಥವಾ', authSubmit: 'ಸಲ್ಲಿಸಿ', authPleaseWait: 'ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ…', authSignInShort: 'ಸೈನ್ ಇನ್', authOtpPlaceholder: '6-ಅಂಕಿಯ OTP',
 }
 
 const dictionary: Record<Locale, Messages> = { en, hi, mr, kn }

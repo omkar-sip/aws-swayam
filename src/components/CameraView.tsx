@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useAppStore, type CameraMode } from '../store/appStore'
+import DocumentAnalysisModal, { type CapturedPhoto } from './DocumentAnalysisModal'
+import ErrorBoundary from './ErrorBoundary'
 import './camera.css'
 
 const modes: { id: CameraMode; label: string; title: string; hint: string }[] = [
@@ -22,6 +24,7 @@ function permissionMessage(error: unknown) {
 
 export default function CameraView({ onClose }: { onClose: () => void }) {
   const cameraMode = useAppStore((state) => state.cameraMode)
+  const locale = useAppStore((state) => state.locale)
   const setCameraMode = useAppStore((state) => state.setCameraMode)
   const mode = modes.find((item) => item.id === cameraMode) ?? modes[0]
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
@@ -29,7 +32,9 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [preview, setPreview] = useState<{ url: string; name: string } | null>(null)
+  const [photos, setPhotos] = useState<CapturedPhoto[]>([])
+  const [reviewing, setReviewing] = useState(false)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
   const [imageError, setImageError] = useState(false)
   const [visible, setVisible] = useState(document.visibilityState !== 'hidden')
   const videoRef = useRef<HTMLVideoElement>(null)
@@ -37,6 +42,9 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
   const galleryRef = useRef<HTMLInputElement>(null)
   const nativeCameraRef = useRef<HTMLInputElement>(null)
   const modesRef = useRef<HTMLDivElement>(null)
+  const photosRef = useRef<CapturedPhoto[]>(photos)
+  photosRef.current = photos
+  const preview = reviewing && photos.length > 0 ? photos[photos.length - 1] : null
 
   useEffect(() => {
     const updateVisibility = () => setVisible(document.visibilityState !== 'hidden')
@@ -50,8 +58,8 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
   }, [])
 
   useEffect(() => () => {
-    if (preview) URL.revokeObjectURL(preview.url)
-  }, [preview])
+    photosRef.current.forEach((p) => URL.revokeObjectURL(p.url))
+  }, [])
 
   useEffect(() => {
     if (preview || !visible) return
@@ -108,6 +116,38 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     }
   }, [facing, attempt, preview, visible])
 
+  function addPhoto(url: string, name: string) {
+    setPhotos((prev) => {
+      if (prev.length >= 3) {
+        URL.revokeObjectURL(url)
+        return prev
+      }
+      return [...prev, { id: `pic_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, url, name }]
+    })
+    setReviewing(true)
+  }
+
+  function removePhoto(id: string) {
+    setPhotos((prev) => {
+      const target = prev.find((p) => p.id === id)
+      if (target) URL.revokeObjectURL(target.url)
+      const next = prev.filter((p) => p.id !== id)
+      if (next.length === 0) setReviewing(false)
+      return next
+    })
+  }
+
+  function resetPhotos() {
+    setPhotos((prev) => {
+      prev.forEach((p) => URL.revokeObjectURL(p.url))
+      return []
+    })
+    setReviewing(false)
+    setAnalysisOpen(false)
+    setImageError(false)
+    setError('')
+  }
+
   function chooseImage(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0]
     event.target.value = ''
@@ -116,10 +156,14 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
       setError('Choose an image file, such as JPEG, PNG, or WebP.')
       return
     }
+    if (photos.length >= 3) {
+      setError('Maximum 3 photos allowed.')
+      return
+    }
     setError('')
     setImageError(false)
     setReady(false)
-    setPreview({ url: URL.createObjectURL(file), name: file.name })
+    addPhoto(URL.createObjectURL(file), file.name)
   }
 
   function capture() {
@@ -146,7 +190,7 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
         setError('')
         setImageError(false)
         setReady(false)
-        setPreview({ url: URL.createObjectURL(blob), name: `swayam-${cameraMode}-${Date.now()}.jpg` })
+        addPhoto(URL.createObjectURL(blob), `swayam-${cameraMode}-${Date.now()}.jpg`)
       }, 'image/jpeg', .94)
     } catch {
       setBusy(false)
@@ -179,10 +223,21 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
         <p>{error || (visible ? 'Opening camera…' : 'Camera paused')}</p>
         {error && <div className="camera-recovery"><button onClick={() => setAttempt((value) => value + 1)}>Try again</button><button onClick={() => nativeCameraRef.current?.click()}>Use device camera</button></div>}
       </div>}
-      {preview && <p className="camera-frame-hint" role="status">{imageError ? 'Cannot display this image. Choose a JPEG, PNG, or WebP photo.' : 'Photo ready'}</p>}
+      {preview && <p className="camera-frame-hint" role="status">{imageError ? 'Cannot display this image. Choose a JPEG, PNG, or WebP photo.' : `${photos.length}/3 photo${photos.length > 1 ? 's' : ''} ready`}</p>}
+      {!preview && photos.length > 0 && <div className="camera-held-pill">{photos.length}/3 held</div>}
     </div>
 
     <footer className="camera-controls">
+      {photos.length > 0 && (
+        <div className="camera-held-strip" aria-label="Held photos">
+          {photos.map((p, i) => (
+            <div key={p.id} className="camera-held-thumb">
+              <img src={p.url} alt={`Photo ${i + 1}`} />
+              <button type="button" onClick={() => removePhoto(p.id)} aria-label={`Remove photo ${i + 1}`}>×</button>
+            </div>
+          ))}
+        </div>
+      )}
       <div className="camera-mode-strip" ref={modesRef} role="group" aria-label="Camera mode">
         {modes.map((item, index) => <button key={item.id} aria-pressed={item.id === cameraMode} aria-label={item.title} tabIndex={item.id === cameraMode ? 0 : -1} disabled={busy} onClick={() => setCameraMode(item.id)} onKeyDown={(event) => selectWithKeyboard(event, index)}>{item.label}</button>)}
       </div>
@@ -190,16 +245,33 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
       <input ref={nativeCameraRef} type="file" accept="image/*" capture="environment" onChange={chooseImage} hidden aria-label="Take a photo with your device camera" />
       {preview ? <>
         <div className="camera-review-actions">
-          <button onClick={() => { setPreview(null); setImageError(false); setError('') }}>Retake</button>
-          {!imageError && <a href={preview.url} download={preview.name}>Save photo</a>}
-          <button onClick={() => galleryRef.current?.click()}>Gallery</button>
+          <button onClick={() => { removePhoto(preview.id); setImageError(false); setError('') }}>Retake</button>
+          <button className="camera-analyze-btn" onClick={() => setAnalysisOpen(true)}>Analyze</button>
+          {photos.length < 3 && <button onClick={() => { setReviewing(false); setImageError(false); setError('') }}>+ Add</button>}
+          {photos.length < 3 && <button onClick={() => galleryRef.current?.click()}>Gallery</button>}
         </div>
-        <p className="camera-review-note">Analysis isn’t connected yet. Your photo stays on this device.</p>
       </> : <div className="camera-shutter-row">
-        <button className="camera-side-action" disabled={busy} onClick={() => galleryRef.current?.click()}><span className="camera-gallery-icon"><CameraIcon><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 3-3 6 5" /></CameraIcon></span><span>Gallery</span></button>
-        <div className="camera-shutter-wrap"><button className="camera-shutter" onClick={capture} disabled={!ready || busy || !visible} aria-label="Capture photo"><span /></button><span>{busy ? 'Capturing…' : 'Capture'}</span></div>
-        <button className="camera-side-action" disabled={!ready || busy} onClick={() => { setReady(false); setFacing((value) => value === 'environment' ? 'user' : 'environment') }}><span className="camera-flip-icon"><CameraIcon><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></CameraIcon></span><span>Flip</span></button>
+        <button className="camera-side-action" disabled={busy || photos.length >= 3} onClick={() => galleryRef.current?.click()}><span className="camera-gallery-icon"><CameraIcon><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 3-3 6 5" /></CameraIcon></span><span>Gallery</span></button>
+        <div className="camera-shutter-wrap"><button className="camera-shutter" onClick={capture} disabled={!ready || busy || !visible || photos.length >= 3} aria-label="Capture photo"><span /></button><span>{busy ? 'Capturing…' : photos.length > 0 ? `Capture (${photos.length}/3)` : 'Capture'}</span></div>
+        {photos.length > 0 ? (
+          <button className="camera-side-action" disabled={busy} onClick={() => setAnalysisOpen(true)}><span className="camera-flip-icon" style={{ background: '#f97316', color: '#fff' }}><CameraIcon><path d="M20 6 9 17l-5-5" /></CameraIcon></span><span>Analyze ({photos.length})</span></button>
+        ) : (
+          <button className="camera-side-action" disabled={!ready || busy} onClick={() => { setReady(false); setFacing((value) => value === 'environment' ? 'user' : 'environment') }}><span className="camera-flip-icon"><CameraIcon><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></CameraIcon></span><span>Flip</span></button>
+        )}
       </div>}
     </footer>
+    {analysisOpen && (
+      <ErrorBoundary fallbackTitle="Analysis error" onReset={() => setAnalysisOpen(false)}>
+        <DocumentAnalysisModal
+          mode={cameraMode}
+          photos={photos}
+          locale={locale}
+          onRemovePhoto={removePhoto}
+          onAddMore={() => { setAnalysisOpen(false); setReviewing(false) }}
+          onResetAll={resetPhotos}
+          onClose={() => setAnalysisOpen(false)}
+        />
+      </ErrorBoundary>
+    )}
   </main>
 }

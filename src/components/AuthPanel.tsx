@@ -242,7 +242,7 @@ function SignInForm({
           />
         </div>
 
-        <h2 className="auth-card-title">Who are you?</h2>
+        <h2 className="auth-card-title">{t.authWhoAreYou}</h2>
 
         <div className="auth-role-cards auth-role-cards--compact">
           <button
@@ -252,7 +252,7 @@ function SignInForm({
             onClick={() => setRequestedRole('senior')}
           >
             <span className="auth-role-emoji" aria-hidden="true">🧑🏽‍🦳</span>
-            <strong>User</strong>
+            <strong>{t.authUser}</strong>
           </button>
 
           <button
@@ -262,7 +262,7 @@ function SignInForm({
             onClick={() => setRequestedRole('guardian')}
           >
             <span className="auth-role-emoji" aria-hidden="true">🛡️</span>
-            <strong>Guardian</strong>
+            <strong>{t.authGuardian}</strong>
           </button>
         </div>
 
@@ -274,7 +274,7 @@ function SignInForm({
               aria-label={t.guardianInviteLabel}
               value={guardianInviteId}
               onChange={(event) => setGuardianInviteId(event.target.value)}
-              placeholder="Invite code (optional)"
+              placeholder={t.authInvitePlaceholder}
             />
           </div>
         )}
@@ -285,7 +285,7 @@ function SignInForm({
           disabled={!requestedRole}
           onClick={() => setStep('auth')}
         >
-          Continue
+          {t.authContinue}
         </button>
 
         <div className="auth-card-footer">
@@ -320,7 +320,7 @@ function SignInForm({
             className={`auth-method-tab ${method === 'phone' ? 'is-active' : ''}`}
             onClick={() => setMethod('phone')}
           >
-            Phone
+            {t.authPhoneTab}
           </button>
           <button
             type="button"
@@ -329,7 +329,7 @@ function SignInForm({
             className={`auth-method-tab ${method === 'email' ? 'is-active' : ''}`}
             onClick={() => setMethod('email')}
           >
-            Email
+            {t.authEmailTab}
           </button>
         </div>
       </div>
@@ -346,7 +346,7 @@ function SignInForm({
       </div>
 
       <h2 className="auth-card-title">
-        {method === 'phone' ? 'Phone Sign in' : isSignUp ? 'Create account' : 'Sign in'}
+        {method === 'phone' ? t.authPhoneSignIn : isSignUp ? t.createAccount : t.authSignInShort}
       </h2>
 
       {authError && <p className="auth-error" role="alert">{authError}</p>}
@@ -360,8 +360,8 @@ function SignInForm({
                 id="auth-fullname"
                 type="text"
                 autoComplete="name"
-                aria-label="Full name"
-                placeholder="Full name"
+                aria-label={t.authFullName}
+                placeholder={t.authFullName}
                 value={fullName}
                 onChange={(event) => setFullName(event.target.value)}
                 required
@@ -376,7 +376,7 @@ function SignInForm({
               type="email"
               autoComplete="email"
               aria-label={t.email}
-              placeholder="Email"
+              placeholder={t.email}
               value={email}
               onChange={(event) => setEmail(event.target.value)}
               required
@@ -390,7 +390,7 @@ function SignInForm({
               type={showPassword ? 'text' : 'password'}
               autoComplete={isSignUp ? 'new-password' : 'current-password'}
               aria-label={t.password}
-              placeholder="Password"
+              placeholder={t.password}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
               minLength={6}
@@ -435,7 +435,7 @@ function SignInForm({
           {resetSent && <p className="auth-reset-note">Reset link sent to {email}.</p>}
 
           <button className="auth-submit-pill" type="submit" disabled={busy}>
-            {busy ? 'Please wait…' : isSignUp ? 'Submit' : 'Sign in'}
+            {busy ? t.authPleaseWait : isSignUp ? t.authSubmit : t.authSignInShort}
           </button>
         </form>
       ) : (
@@ -474,7 +474,7 @@ function SignInForm({
                   inputMode="numeric"
                   autoComplete="one-time-code"
                   aria-label={t.verificationCode}
-                  placeholder="6-digit OTP"
+                  placeholder={t.authOtpPlaceholder}
                   value={code}
                   onChange={(event) => setCode(event.target.value)}
                 />
@@ -492,7 +492,7 @@ function SignInForm({
         </div>
       )}
 
-      <div className="auth-or-divider"><span>or</span></div>
+      <div className="auth-or-divider"><span>{t.authOr}</span></div>
 
       <button
         type="button"
@@ -514,7 +514,7 @@ function SignInForm({
               setResetSent(false)
             }}
           >
-            {isSignUp ? 'Sign in' : 'Create account'}
+            {isSignUp ? t.authSignInShort : t.createAccount}
           </button>
         ) : (
           <span />

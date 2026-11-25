@@ -1,0 +1,405 @@
+import { create } from 'zustand'
+
+/* ── Types ── */
+
+export type ProfileSection =
+  | 'main'
+  | 'personal'
+  | 'routine'
+  | 'reminders'
+  | 'wellbeing'
+  | 'health'
+  | 'guardians'
+  | 'aiPrefs'
+  | 'privacy'
+  | 'accessibility'
+  | 'activities'
+  | 'history'
+  | 'settings'
+
+export type SpeechSpeed = 'slow' | 'normal'
+export type ResponseStyle = 'short' | 'detailed'
+export type ReminderTone = 'gentle' | 'cheerful' | 'calm'
+export type InteractionMode = 'voice' | 'voice-text'
+export type TextSize = 'medium' | 'large' | 'extra-large'
+
+export interface RoutineEntry {
+  label: string
+  time: string
+}
+
+export interface Reminder {
+  id: string
+  name: string
+  time: string
+  frequency: string
+  category: 'medication' | 'hydration' | 'activity' | 'other'
+  active: boolean
+}
+
+export interface Guardian {
+  id: string
+  name: string
+  relationship: string
+  role: 'primary' | 'family'
+  connected: boolean
+  photoUrl?: string
+}
+
+export type SharingPermission = {
+  key: string
+  label: string
+  allowed: boolean
+}
+
+export interface WellbeingSummary {
+  weekMood: string
+  moodTrendDays: number
+  dailyCheckins: number
+  remindersAcknowledged: number
+}
+
+export interface Activity {
+  id: string
+  name: string
+  duration: string
+  videoPlaceholder: boolean // will be animated video later
+}
+
+export interface NotificationSettings {
+  medicationReminders: boolean
+  dailyCheckins: boolean
+  quietHours: boolean
+  soundAndVibration: boolean
+}
+
+export interface AppPermissionSettings {
+  microphone: boolean
+  camera: boolean
+  autoListening: boolean
+}
+
+const defaultRoutine: RoutineEntry[] = [
+  { label: 'Wake-up time', time: '7:00 AM' },
+  { label: 'Sleep time', time: '9:30 PM' },
+  { label: 'Breakfast', time: '8:00 AM' },
+  { label: 'Daily walk', time: '6:30 AM' },
+]
+
+const initialDemoData = {
+  fullName: 'Ramesh Kumar',
+  preferredName: 'Ramesh',
+  age: '72',
+  gender: '',
+  phoneNumber: '+91 98765 00000',
+  preferredLanguage: 'Kannada',
+  secondaryLanguages: ['English', 'Hindi'],
+  profileCreatedOn: 'November 2026',
+
+  routine: defaultRoutine,
+  remindersPaused: false,
+
+  reminders: [
+    { id: 'r1', name: 'Medication', time: '8:00 AM', frequency: 'Daily', category: 'medication' as const, active: true },
+    { id: 'r2', name: 'Drink water', time: '', frequency: 'Every 2 hours', category: 'hydration' as const, active: true },
+    { id: 'r3', name: 'Morning walk', time: '6:30 AM', frequency: 'Daily', category: 'activity' as const, active: true },
+  ],
+
+  conversationStyle: 'Friendly and calm',
+  emotionalCheckinFreq: 'Once in the morning, once in evening',
+  topicsEnjoyed: ['Music', 'Gardening', 'Family', 'Stories'],
+  activitiesEnjoyed: ['Walking', 'Reading', 'Devotional songs'],
+  socialPref: 'Likes speaking with family in the evening',
+  comfortPref: 'Speak slowly, use simple sentences',
+  aiPersonality: 'Warm, patient, cheerful',
+  personalNotes: 'I enjoy talking about my grandchildren',
+
+  allergies: '',
+  healthConditions: '',
+  mobility: '',
+  dietaryPrefs: '',
+  doctorContact: '',
+  emergencyContact: '',
+  accessibilityNeeds: '',
+
+  guardians: [
+    { id: 'g1', name: 'Ananya', relationship: 'Daughter', role: 'primary' as const, connected: true },
+    { id: 'g2', name: 'Rahul', relationship: 'Son', role: 'family' as const, connected: true },
+  ],
+
+  wellbeing: {
+    weekMood: 'Mostly happy',
+    moodTrendDays: 5,
+    dailyCheckins: 12,
+    remindersAcknowledged: 8,
+  },
+
+  sharingPermissions: [
+    { key: 'wellbeing-summary', label: 'Daily well-being summary', allowed: true },
+    { key: 'mood-trends', label: 'Mood trends', allowed: true },
+    { key: 'reminder-status', label: 'Reminder status', allowed: true },
+    { key: 'private-conversations', label: 'Private conversations', allowed: false },
+    { key: 'voice-recordings', label: 'Voice recordings', allowed: false },
+  ],
+
+  speechSpeed: 'slow' as SpeechSpeed,
+  textSize: 'large' as TextSize,
+  interactionMode: 'voice' as InteractionMode,
+  responseStyle: 'short' as ResponseStyle,
+  reminderTone: 'gentle' as ReminderTone,
+  repeatInstructions: true,
+
+  activities: [
+    { id: 'a1', name: 'Cross-Body Shoulder Stretch', duration: '00:30', videoPlaceholder: true },
+    { id: 'a2', name: 'Elbow Rotations', duration: '00:30', videoPlaceholder: true },
+    { id: 'a3', name: 'Alternating Side Bends', duration: '00:30', videoPlaceholder: true },
+    { id: 'a4', name: 'Gentle Neck Rolls', duration: '00:20', videoPlaceholder: true },
+    { id: 'a5', name: 'Seated Leg Raises', duration: '00:30', videoPlaceholder: true },
+  ],
+
+  notifications: {
+    medicationReminders: true,
+    dailyCheckins: true,
+    quietHours: true,
+    soundAndVibration: true,
+  },
+
+  appPermissions: {
+    microphone: true,
+    camera: true,
+    autoListening: false,
+  },
+}
+
+/* ── Store ── */
+interface ProfileState {
+  section: ProfileSection
+  setSection: (s: ProfileSection) => void
+
+  /* Personal */
+  fullName: string
+  preferredName: string
+  age: string
+  gender: string
+  phoneNumber: string
+  preferredLanguage: string
+  secondaryLanguages: string[]
+  profileCreatedOn: string
+
+  /* Routine */
+  routine: RoutineEntry[]
+  remindersPaused: boolean
+
+  /* Reminders */
+  reminders: Reminder[]
+
+  /* Well-being prefs */
+  conversationStyle: string
+  emotionalCheckinFreq: string
+  topicsEnjoyed: string[]
+  activitiesEnjoyed: string[]
+  socialPref: string
+  comfortPref: string
+  aiPersonality: string
+  personalNotes: string
+
+  /* Health (optional) */
+  allergies: string
+  healthConditions: string
+  mobility: string
+  dietaryPrefs: string
+  doctorContact: string
+  emergencyContact: string
+  accessibilityNeeds: string
+
+  /* Guardians */
+  guardians: Guardian[]
+
+  /* Well-being summary */
+  wellbeing: WellbeingSummary
+
+  /* Privacy sharing */
+  sharingPermissions: SharingPermission[]
+
+  /* Accessibility / AI prefs */
+  speechSpeed: SpeechSpeed
+  textSize: TextSize
+  interactionMode: InteractionMode
+  responseStyle: ResponseStyle
+  reminderTone: ReminderTone
+  repeatInstructions: boolean
+
+  /* Activities */
+  activities: Activity[]
+
+  /* App settings */
+  notifications: NotificationSettings
+  appPermissions: AppPermissionSettings
+
+  /* Actions */
+  updatePersonal: (patch: Partial<Pick<ProfileState, 'fullName' | 'preferredName' | 'age' | 'gender' | 'preferredLanguage' | 'secondaryLanguages' | 'phoneNumber'>>) => void
+  updateRoutine: (routine: RoutineEntry[]) => void
+  resetRoutine: () => void
+  toggleAllRemindersPaused: () => void
+  addReminder: (reminder: Omit<Reminder, 'id'>) => void
+  updateReminder: (id: string, patch: Partial<Omit<Reminder, 'id'>>) => void
+  toggleReminder: (id: string) => void
+  removeReminder: (id: string) => void
+  updateWellbeingPrefs: (patch: Partial<Pick<ProfileState, 'conversationStyle' | 'emotionalCheckinFreq' | 'topicsEnjoyed' | 'activitiesEnjoyed' | 'socialPref' | 'comfortPref' | 'aiPersonality' | 'personalNotes'>>) => void
+  updateHealth: (patch: Partial<Pick<ProfileState, 'allergies' | 'healthConditions' | 'mobility' | 'dietaryPrefs' | 'doctorContact' | 'emergencyContact' | 'accessibilityNeeds'>>) => void
+  addGuardian: (guardian: Omit<Guardian, 'id'>) => void
+  toggleGuardianConnection: (id: string) => void
+  setPrimaryGuardian: (id: string) => void
+  removeGuardian: (id: string) => void
+  updateAIPrefs: (patch: Partial<Pick<ProfileState, 'conversationStyle' | 'aiPersonality' | 'speechSpeed' | 'textSize' | 'interactionMode' | 'responseStyle' | 'reminderTone' | 'repeatInstructions' | 'preferredLanguage'>>) => void
+  toggleSharingPermission: (key: string) => void
+  revokeAllGuardianSharing: () => void
+  addActivity: (name: string, duration: string) => void
+  moveActivity: (id: string, direction: 'up' | 'down') => void
+  removeActivity: (id: string) => void
+  updateNotifications: (patch: Partial<NotificationSettings>) => void
+  updateAppPermissions: (patch: Partial<AppPermissionSettings>) => void
+  resetProfile: () => void
+}
+
+export const useProfileStore = create<ProfileState>((set) => ({
+  section: 'main',
+  setSection: (section) => set({ section }),
+
+  ...initialDemoData,
+
+  updatePersonal: (patch) => set((state) => ({ ...state, ...patch })),
+
+  updateRoutine: (routine) => set({ routine }),
+  resetRoutine: () => set({ routine: defaultRoutine.map((item) => ({ ...item })) }),
+  toggleAllRemindersPaused: () =>
+    set((state) => {
+      const nextPaused = !state.remindersPaused
+      return {
+        remindersPaused: nextPaused,
+        reminders: state.reminders.map((r) => ({ ...r, active: !nextPaused })),
+      }
+    }),
+
+  addReminder: (reminder) =>
+    set((state) => ({
+      reminders: [
+        ...state.reminders,
+        { ...reminder, id: `r-${Date.now()}-${Math.random().toString(36).slice(2, 6)}` },
+      ],
+      remindersPaused: reminder.active ? false : state.remindersPaused,
+    })),
+
+  updateReminder: (id, patch) =>
+    set((state) => ({
+      reminders: state.reminders.map((r) => (r.id === id ? { ...r, ...patch } : r)),
+    })),
+
+  toggleReminder: (id) =>
+    set((state) => {
+      const reminders = state.reminders.map((r) => (r.id === id ? { ...r, active: !r.active } : r))
+      return {
+        reminders,
+        remindersPaused: reminders.length > 0 && reminders.every((r) => !r.active),
+      }
+    }),
+
+  removeReminder: (id) =>
+    set((state) => ({
+      reminders: state.reminders.filter((r) => r.id !== id),
+    })),
+
+  updateWellbeingPrefs: (patch) => set((state) => ({ ...state, ...patch })),
+
+  updateHealth: (patch) => set((state) => ({ ...state, ...patch })),
+
+  addGuardian: (guardian) =>
+    set((state) => {
+      const newGuardian: Guardian = {
+        ...guardian,
+        id: `g-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      }
+      const existing =
+        guardian.role === 'primary'
+          ? state.guardians.map((g) => ({ ...g, role: 'family' as const }))
+          : state.guardians
+      return { guardians: [...existing, newGuardian] }
+    }),
+
+  toggleGuardianConnection: (id) =>
+    set((state) => ({
+      guardians: state.guardians.map((g) => (g.id === id ? { ...g, connected: !g.connected } : g)),
+    })),
+
+  setPrimaryGuardian: (id) =>
+    set((state) => ({
+      guardians: state.guardians.map((g) => ({
+        ...g,
+        role: g.id === id ? 'primary' : 'family',
+      })),
+    })),
+
+  removeGuardian: (id) =>
+    set((state) => ({
+      guardians: state.guardians.filter((g) => g.id !== id),
+    })),
+
+  updateAIPrefs: (patch) => set((state) => ({ ...state, ...patch })),
+
+  toggleSharingPermission: (key) =>
+    set((state) => ({
+      sharingPermissions: state.sharingPermissions.map((sp) =>
+        sp.key === key ? { ...sp, allowed: !sp.allowed } : sp,
+      ),
+    })),
+
+  revokeAllGuardianSharing: () =>
+    set((state) => ({
+      sharingPermissions: state.sharingPermissions.map((sp) => ({ ...sp, allowed: false })),
+      guardians: state.guardians.map((g) =>
+        g.role === 'primary' ? { ...g, connected: false } : g,
+      ),
+    })),
+
+  addActivity: (name, duration) =>
+    set((state) => ({
+      activities: [
+        ...state.activities,
+        {
+          id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+          name: name.trim(),
+          duration: duration.trim() || '00:30',
+          videoPlaceholder: true,
+        },
+      ],
+    })),
+
+  moveActivity: (id, direction) =>
+    set((state) => {
+      const idx = state.activities.findIndex((a) => a.id === id)
+      if (idx === -1) return state
+      const targetIdx = direction === 'up' ? idx - 1 : idx + 1
+      if (targetIdx < 0 || targetIdx >= state.activities.length) return state
+      const next = [...state.activities]
+      const [moved] = next.splice(idx, 1)
+      next.splice(targetIdx, 0, moved)
+      return { activities: next }
+    }),
+
+  removeActivity: (id) =>
+    set((state) => ({
+      activities: state.activities.filter((a) => a.id !== id),
+    })),
+
+  updateNotifications: (patch) =>
+    set((state) => ({
+      notifications: { ...state.notifications, ...patch },
+    })),
+
+  updateAppPermissions: (patch) =>
+    set((state) => ({
+      appPermissions: { ...state.appPermissions, ...patch },
+    })),
+
+  resetProfile: () => set({ ...initialDemoData, section: 'main' }),
+}))

@@ -1,7 +1,8 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import { getConstraintsForMode, type DocumentAnalysisMode } from './AI Constraints/index.js'
 
 export type SupportedLocale = 'en-IN' | 'hi-IN' | 'mr-IN' | 'kn-IN'
-export type WorkflowIntent = 'check_in' | 'create_reminder' | 'help_guardian' | 'document_explanation' | 'unknown'
+export type WorkflowIntent = 'check_in' | 'create_reminder' | 'help_guardian' | 'document_explanation' | 'open_profile' | 'general_chat' | 'unknown'
 
 export type ProviderConfig = {
   sarvamApiKey: string
@@ -15,6 +16,8 @@ export type ProviderConfig = {
   geminiApiKey: string
   elevenLabsApiKey: string
   ondCPartnerBaseUrl: string
+  drugSetuApiKey: string
+  drugSetuBaseUrl: string
 }
 
 export function providerConfig(): ProviderConfig {
@@ -30,6 +33,8 @@ export function providerConfig(): ProviderConfig {
     geminiApiKey: process.env.GEMINI_API_KEY ?? '',
     elevenLabsApiKey: process.env.ELEVENLABS_API_KEY ?? '',
     ondCPartnerBaseUrl: process.env.ONDC_PARTNER_BASE_URL ?? '',
+    drugSetuApiKey: process.env.DRUGSETU_API_KEY ?? '',
+    drugSetuBaseUrl: (process.env.DRUGSETU_BASE_URL ?? 'https://api.drugsetu.in/v1').replace(/\/+$/, ''),
   }
 }
 
@@ -72,15 +77,17 @@ export function mockVoiceResponse(transcript: string, locale: SupportedLocale) {
     check_in: locale === 'en-IN' ? 'I heard that you are sharing how you feel. Is that right?' : 'I heard your check-in. Is that right?',
     create_reminder: 'I can prepare a reminder, but I need you to confirm the exact time and words before saving it.',
     help_guardian: 'I can prepare a request to contact your trusted guardian. Nothing is sent until you confirm.',
-    document_explanation: 'I can explain the document in simple words. Please review the text before listening.',
-    unknown: 'I want to make sure I understood. Please say that again or type it below.',
+    document_explanation: 'Opening the camera for you now.',
+    open_profile: 'Opening your profile and reminders now.',
+    general_chat: 'I am Swayam, your care companion. I can help you log how you feel, set medicine reminders, or scan a prescription.',
+    unknown: 'Would you like me to save that as a check-in or set a reminder?',
   }
   return {
     provider: 'mock-deterministic',
     locale,
     transcript,
     candidate,
-    requiresConfirmation: candidate.intent !== 'unknown',
+    requiresConfirmation: candidate.intent === 'check_in' || candidate.intent === 'create_reminder' || candidate.intent === 'help_guardian',
     responseText: responseByIntent[candidate.intent],
   }
 }
@@ -152,4 +159,459 @@ export function syntheticDocumentResult(mode: 'prescription' | 'food' | 'lab') {
 
 export function idempotencyToken() {
   return randomBytes(18).toString('base64url')
+}
+
+
+export async function transcribeWithSarvam(audioBase64: string, mimeType: string, locale: SupportedLocale): Promise<{ transcript: string; provider: string }> {
+  const config = providerConfig()
+  if (!configured(config.sarvamApiKey)) {
+    throw new Error('Sarvam API key is not configured on the server.')
+  }
+  const sttModel = (process.env.SARVAM_STT_MODEL ?? 'saaras:v4').trim()
+  const baseUrl = config.sarvamBaseUrl.replace(/\/+$/, '')
+  const buffer = Buffer.from(audioBase64, 'base64')
+  const cleanMime = (mimeType || 'audio/wav').split(';')[0].trim()
+  const ext = cleanMime.includes('wav') ? 'wav' : cleanMime.includes('mp4') || cleanMime.includes('m4a') ? 'mp4' : cleanMime.includes('mp3') || cleanMime.includes('mpeg') ? 'mp3' : 'webm'
+  const form = new FormData()
+  form.append('file', new Blob([buffer], { type: cleanMime }), `voice.${ext}`)
+  form.append('model', sttModel)
+  form.append('language_code', locale)
+  if (sttModel.startsWith('saaras')) {
+    form.append('mode', 'transcribe')
+  }
+
+  const response = await fetch(`${baseUrl}/speech-to-text`, {
+    method: 'POST',
+    headers: { 'api-subscription-key': config.sarvamApiKey },
+    body: form,
+  })
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '')
+    throw new Error(`Sarvam STT failed (${response.status}): ${detail.slice(0, 180)}`)
+  }
+  const data = await response.json() as { transcript?: string }
+  return { transcript: (data.transcript ?? '').trim(), provider: `sarvam:${sttModel}` }
+}
+
+export async function synthesizeWithSarvam(text: string, locale: SupportedLocale): Promise<string | null> {
+  const config = providerConfig()
+  if (!configured(config.sarvamApiKey) || !text.trim()) return null
+  const ttsModel = (process.env.SARVAM_TTS_MODEL ?? 'bulbul:v4-flash').trim()
+  const baseUrl = config.sarvamBaseUrl.replace(/\/+$/, '')
+
+  const callTts = async (model: string, speaker?: string) => {
+    const payload: Record<string, unknown> = {
+      text: text.trim().slice(0, 480),
+      target_language_code: locale,
+      model,
+    }
+    if (speaker) payload.speaker = speaker
+    const response = await fetch(`${baseUrl}/text-to-speech`, {
+      method: 'POST',
+      headers: {
+        'api-subscription-key': config.sarvamApiKey,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    })
+    if (!response.ok) return null
+    const data = await response.json() as { audios?: string[] }
+    return data.audios?.[0] ?? null
+  }
+
+  try {
+    // Bulbul v4 uses persona IDs (or default when speaker is omitted); v3 uses classic names like 'priya'/'shubh'.
+    const primarySpeaker = ttsModel.startsWith('bulbul:v4') ? undefined : ttsModel.startsWith('bulbul:v2') ? 'anushka' : 'priya'
+    const audio = await callTts(ttsModel, primarySpeaker)
+    if (audio) return audio
+    if (ttsModel !== 'bulbul:v3') {
+      return await callTts('bulbul:v3', 'priya')
+    }
+    return null
+  } catch {
+    return null
+  }
+}
+
+export type ChatHistoryTurn = {
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export function detectRequestedLocale(transcript: string): SupportedLocale | null {
+  const t = transcript.toLowerCase()
+  if (/(speak|talk|reply|answer|switch|change|bolo|bolna|baat|samjho).*(hindi|हिंदी|हिन्दी)|\b(hindi mein|in hindi|only hindi|sirf hindi)\b|हिंदी|हिन्दी/.test(t)) {
+    return 'hi-IN'
+  }
+  if (/(speak|talk|reply|answer|switch|change|bolo|bola|samjho).*(marathi|मराठी)|\b(marathi madhe|in marathi|only marathi)\b|मराठी/.test(t)) {
+    return 'mr-IN'
+  }
+  if (/(speak|talk|reply|answer|switch|change|maataadu).*(kannada|ಕನ್ನಡ)|\b(in kannada|only kannada|kannada alli)\b|ಕನ್ನಡ/.test(t)) {
+    return 'kn-IN'
+  }
+  if (/(speak|talk|reply|answer|switch|change).*(english|अंग्रेजी)|\b(in english|only english)\b/.test(t)) {
+    return 'en-IN'
+  }
+  return null
+}
+
+export async function orchestrateWithGemini(transcript: string, locale: SupportedLocale, history: ChatHistoryTurn[] = []) {
+  const config = providerConfig()
+  if (!configured(config.geminiApiKey) || !transcript.trim()) {
+    return mockVoiceResponse(transcript, locale)
+  }
+
+  const languageInstruction =
+    locale === 'hi-IN'
+      ? 'Hindi (MUST write responseText in simple everyday Hindi using Devanagari script, e.g. नमस्ते, मैं आपकी मदद कर सकता हूँ — never reply in English unless the user asks for English)'
+      : locale === 'mr-IN'
+        ? 'Marathi (MUST write responseText in simple everyday Marathi using Devanagari script — never reply in English unless the user asks for English)'
+        : locale === 'kn-IN'
+          ? 'Kannada (MUST write responseText in simple everyday Kannada using Kannada script — never reply in English unless the user asks for English)'
+          : 'English'
+
+  const systemPrompt = [
+    'You are Swayam, a warm, respectful voice companion for older adults in India.',
+    'Safety rules (never violate): never diagnose a medical condition, never change prescriptions, never suggest medicine substitutions, never make autonomous purchases.',
+    `Reply naturally and concisely in ${languageInstruction} (max 2 short sentences suitable for spoken audio).`,
+    'Classify the user message into one intent:',
+    '- "check_in": sharing how they feel, symptoms, mood, sleep, or daily wellness -> extract entities.summary',
+    '- "create_reminder": asking (in any language, e.g. remind me / रिमाइंडर लगाओ / याद दिलाओ) to set a medicine or routine reminder -> extract entities.title and entities.localTime',
+    '- "help_guardian": asking to message or alert their family/guardian -> extract entities.summary',
+    '- "document_explanation": asking (in any language, e.g. open camera / पर्ची पढ़ो / फूड लेबल चेक करो / लैब रिपोर्ट) to open the camera or scan a prescription, food label, or lab report -> ALWAYS extract entities.mode as "prescription", "food", or "lab"',
+    '- "open_profile": asking to open profile, reminders list, history, or guardian sharing -> optionally extract entities.section ("reminders"|"history"|"guardians")',
+    '- "general_chat": general question, greeting, or conversation -> answer helpfully and warmly',
+    'Set requiresConfirmation=true ONLY for check_in, create_reminder (ONLY when BOTH entities.title and entities.localTime are known), or help_guardian. If create_reminder is missing title or localTime, set requiresConfirmation=false and ask for the missing detail so the mic stays awake.',
+    'For general_chat, document_explanation, open_profile, or incomplete create_reminder, set requiresConfirmation=false and give the direct helpful response in responseText.',
+    'Always include "suggestions": string[] with 2-3 ultra-short contextual quick-reply/action chips in the active language (e.g. ["सुबह 8 बजे", "रात 8 बजे", "शाम 6 बजे"] when asking for reminder time, or relevant actions like scanning prescription / viewing reminders).',
+    'Never ask the user to repeat themselves or say "I want to make sure I understood, please say that again". Always answer directly or ask a simple Yes/No confirmation.',
+    'If the user asks to speak in Hindi, Marathi, Kannada, or English, immediately reply in that requested language and set targetLocale to "hi-IN", "mr-IN", "kn-IN", or "en-IN". Otherwise omit targetLocale or set it to the current language.',
+    'Return valid JSON matching: {"intent": string, "confidence": number, "entities": {"summary"?: string, "title"?: string, "localTime"?: string, "mode"?: string, "section"?: string}, "requiresConfirmation": boolean, "suggestions": string[], "targetLocale"?: "hi-IN"|"mr-IN"|"kn-IN"|"en-IN", "responseText": string}',
+  ].join('\n')
+
+  const priorTurns = history
+    .filter((turn) => turn && typeof turn.text === 'string' && turn.text.trim())
+    .slice(-10)
+    .map((turn) => ({
+      role: turn.role === 'assistant' ? 'model' : 'user',
+      parts: [{ text: turn.text.trim().slice(0, 600) }],
+    }))
+
+  const contents = [...priorTurns, { role: 'user', parts: [{ text: transcript }] }]
+  const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite-preview']
+
+  try {
+    let rawJson: string | undefined
+    let usedModel = models[0]
+    for (const model of models) {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents,
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.3,
+            },
+          }),
+        },
+      )
+      if (!response.ok) {
+        console.warn(`Gemini ${model} failed:`, response.status, await response.text().catch(() => ''))
+        continue
+      }
+      const payload = await response.json() as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      }
+      rawJson = payload.candidates?.[0]?.content?.parts?.[0]?.text
+      if (rawJson) {
+        usedModel = model
+        break
+      }
+    }
+    if (!rawJson) return mockVoiceResponse(transcript, locale)
+    const parsed = JSON.parse(rawJson) as {
+      intent?: WorkflowIntent
+      confidence?: number
+      entities?: Record<string, string>
+      requiresConfirmation?: boolean
+      suggestions?: unknown[]
+      targetLocale?: SupportedLocale
+      responseText?: string
+    }
+    const validIntents: WorkflowIntent[] = ['check_in', 'create_reminder', 'help_guardian', 'document_explanation', 'open_profile', 'general_chat', 'unknown']
+    const intent: WorkflowIntent = parsed.intent && validIntents.includes(parsed.intent) ? parsed.intent : 'general_chat'
+    const entities = parsed.entities ?? {}
+    const hasReminderDetails = Boolean(entities.title?.trim() && entities.localTime?.trim())
+    const requiresConfirmation =
+      intent === 'create_reminder'
+        ? hasReminderDetails && parsed.requiresConfirmation !== false
+        : typeof parsed.requiresConfirmation === 'boolean'
+          ? parsed.requiresConfirmation
+          : intent === 'check_in' || intent === 'help_guardian'
+    const suggestions = Array.isArray(parsed.suggestions)
+      ? parsed.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
+      : []
+    const resolvedLocale: SupportedLocale =
+      parsed.targetLocale && (['en-IN', 'hi-IN', 'mr-IN', 'kn-IN'] as const).includes(parsed.targetLocale)
+        ? parsed.targetLocale
+        : locale
+
+    return {
+      provider: usedModel,
+      locale: resolvedLocale,
+      transcript,
+      candidate: {
+        intent,
+        confidence: typeof parsed.confidence === 'number' ? parsed.confidence : 0.9,
+        entities,
+      },
+      requiresConfirmation,
+      suggestions,
+      responseText: (parsed.responseText ?? '').trim() || mockVoiceResponse(transcript, resolvedLocale).responseText,
+    }
+  } catch (error) {
+    console.warn('Gemini orchestration error:', error)
+    return mockVoiceResponse(transcript, locale)
+  }
+}
+
+
+export type DocumentImageInput = {
+  base64: string
+  mimeType: string
+}
+
+export type MedicineAlternative = {
+  name: string
+  manufacturer?: string
+  price?: string
+  salt?: string
+}
+
+export type MedicineAlternativeGroup = {
+  medicineName: string
+  alternatives: MedicineAlternative[]
+  note?: string
+}
+
+export type DocumentAnalysisResult = {
+  provider: string
+  mode: DocumentAnalysisMode
+  isValid: boolean
+  tag: string
+  verdict: 'safe' | 'caution' | 'avoid' | 'not_applicable'
+  headline: string
+  items: string[]
+  medicines?: string[]
+  alternatives?: MedicineAlternativeGroup[]
+  spokenSummary?: string
+  audioBase64?: string | null
+  uncertainNotes: string
+  safetyNote: string
+}
+
+function normalizeAlternativeEntry(raw: Record<string, unknown>): MedicineAlternative | null {
+  const name = typeof raw.name === 'string'
+    ? raw.name
+    : typeof raw.brandName === 'string'
+      ? raw.brandName
+      : typeof raw.medicineName === 'string'
+        ? raw.medicineName
+        : ''
+  if (!name.trim()) return null
+  const rawPrice = raw.price ?? raw.mrp
+  const price = typeof rawPrice === 'number'
+    ? `₹${rawPrice.toFixed(2)}`
+    : typeof rawPrice === 'string' && rawPrice.trim()
+      ? rawPrice.trim()
+      : undefined
+  const manufacturer = typeof raw.manufacturer === 'string' && raw.manufacturer.trim() ? raw.manufacturer.trim() : undefined
+  const salt = typeof raw.salt === 'string'
+    ? raw.salt.trim()
+    : typeof raw.composition === 'string'
+      ? raw.composition.trim()
+      : typeof raw.genericName === 'string'
+        ? raw.genericName.trim()
+        : undefined
+  return { name: name.trim(), manufacturer, price, salt: salt || undefined }
+}
+
+async function fetchDrugSetuAlternatives(medicines: string[], config: ProviderConfig): Promise<MedicineAlternativeGroup[]> {
+  const cleaned = medicines.map((m) => m.trim()).filter(Boolean).slice(0, 4)
+  if (cleaned.length === 0) return []
+  if (!configured(config.drugSetuApiKey)) {
+    return cleaned.map((medicineName) => ({
+      medicineName,
+      alternatives: [],
+      note: 'Add DRUGSETU_API_KEY in functions/.env to enable cheaper alternatives.',
+    }))
+  }
+
+  return Promise.all(
+    cleaned.map(async (medicineName): Promise<MedicineAlternativeGroup> => {
+      try {
+        const url = `${config.drugSetuBaseUrl}/medicines/search?query=${encodeURIComponent(medicineName)}`
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { 'X-API-Key': config.drugSetuApiKey, Accept: 'application/json' },
+          signal: AbortSignal.timeout(5000),
+        })
+        if (!res.ok) {
+          console.warn('DrugSetu search failed:', medicineName, res.status)
+          return { medicineName, alternatives: [], note: 'No cheaper alternatives returned right now.' }
+        }
+        const json = await res.json() as Record<string, unknown>
+        const list = Array.isArray(json)
+          ? json
+          : Array.isArray(json.data)
+            ? json.data
+            : Array.isArray(json.results)
+              ? json.results
+              : Array.isArray(json.medicines)
+                ? json.medicines
+                : []
+        const first = list[0] as Record<string, unknown> | undefined
+        const rawAlts = first && Array.isArray(first.alternatives) ? first.alternatives : list
+        const alternatives = (rawAlts as unknown[])
+          .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+          .map(normalizeAlternativeEntry)
+          .filter((item): item is MedicineAlternative => Boolean(item))
+          .filter((item) => item.name.toLowerCase() !== medicineName.toLowerCase())
+          .slice(0, 3)
+
+        return {
+          medicineName,
+          alternatives,
+          note: alternatives.length === 0 ? 'No cheaper alternatives found.' : undefined,
+        }
+      } catch (err) {
+        console.warn('DrugSetu lookup error:', medicineName, err)
+        return { medicineName, alternatives: [], note: 'Alternatives lookup timed out.' }
+      }
+    }),
+  )
+}
+
+export async function analyzeDocumentWithGemini(input: {
+  mode: DocumentAnalysisMode
+  images: DocumentImageInput[]
+  productName?: string
+  allergies?: string
+  conditions?: string
+  notes?: string
+  locale?: SupportedLocale
+}): Promise<DocumentAnalysisResult> {
+  const config = providerConfig()
+  const safetyNote = 'AI-generated summary. Not medical advice.'
+  if (!configured(config.geminiApiKey) || input.images.length === 0) {
+    return {
+      provider: 'mock-safe-fixture',
+      mode: input.mode,
+      isValid: false,
+      tag: input.mode === 'food' ? 'Not food label' : input.mode === 'lab' ? 'Not a lab report' : 'Not a prescription',
+      verdict: 'not_applicable',
+      headline: 'Unable to analyze',
+      items: [],
+      uncertainNotes: 'No image or Gemini key configured.',
+      safetyNote,
+    }
+  }
+
+  const systemPrompt = getConstraintsForMode(input.mode)
+  const contextLines: string[] = [`Mode: ${input.mode}`]
+  if (input.productName?.trim()) contextLines.push(`Product name: ${input.productName.trim()}`)
+  if (input.allergies?.trim()) contextLines.push(`User allergies: ${input.allergies.trim()}`)
+  if (input.conditions?.trim()) contextLines.push(`User medical conditions: ${input.conditions.trim()}`)
+  if (input.notes?.trim()) contextLines.push(`User notes: ${input.notes.trim()}`)
+  if (input.locale) contextLines.push(`Output language: ${input.locale}`)
+
+  const parts: Array<{ text?: string; inlineData?: { mimeType: string; data: string } }> = [
+    { text: contextLines.join('\n') },
+    ...input.images.slice(0, 3).map((img) => ({
+      inlineData: {
+        mimeType: img.mimeType || 'image/jpeg',
+        data: img.base64,
+      },
+    })),
+  ]
+
+  const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite-preview']
+  for (const model of models) {
+    try {
+      const response = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemPrompt }] },
+            contents: [{ role: 'user', parts }],
+            generationConfig: {
+              responseMimeType: 'application/json',
+              temperature: 0.2,
+            },
+          }),
+        },
+      )
+      if (!response.ok) {
+        console.warn(`Gemini vision ${model} failed:`, response.status)
+        continue
+      }
+      const payload = await response.json() as {
+        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+      }
+      const rawJson = payload.candidates?.[0]?.content?.parts?.[0]?.text
+      if (!rawJson) continue
+      const parsed = JSON.parse(rawJson) as Partial<DocumentAnalysisResult>
+      const validVerdicts = ['safe', 'caution', 'avoid', 'not_applicable'] as const
+      const verdict = parsed.verdict && validVerdicts.includes(parsed.verdict) ? parsed.verdict : 'caution'
+      const isValid = parsed.isValid !== false
+      const medicines = Array.isArray(parsed.medicines)
+        ? parsed.medicines.filter((x): x is string => typeof x === 'string' && x.trim().length > 0).slice(0, 4)
+        : []
+      const items = Array.isArray(parsed.items)
+        ? parsed.items.filter((x): x is string => typeof x === 'string').slice(0, 4)
+        : []
+      const headline = (parsed.headline ?? '').trim() || 'Analysis ready'
+      const spokenSummary = (parsed.spokenSummary ?? '').trim() || [headline, ...items.slice(0, 2)].join('. ')
+      const alternatives =
+        input.mode === 'prescription' && isValid && medicines.length > 0
+          ? await fetchDrugSetuAlternatives(medicines, config)
+          : undefined
+      const audioBase64 = await synthesizeWithSarvam(spokenSummary, input.locale ?? 'en-IN')
+      return {
+        provider: model,
+        mode: input.mode,
+        isValid,
+        tag: (parsed.tag ?? '').trim() || input.mode,
+        verdict,
+        headline,
+        items,
+        medicines,
+        alternatives,
+        spokenSummary,
+        audioBase64,
+        uncertainNotes: (parsed.uncertainNotes ?? '').trim(),
+        safetyNote,
+      }
+    } catch (err) {
+      console.warn(`Gemini vision ${model} error:`, err)
+    }
+  }
+
+  return {
+    provider: 'fallback-error',
+    mode: input.mode,
+    isValid: false,
+    tag: 'Analysis unavailable',
+    verdict: 'not_applicable',
+    headline: 'Could not analyze image',
+    items: [],
+    uncertainNotes: 'Please try again with a clearer, well-lit photo.',
+    safetyNote,
+  }
 }

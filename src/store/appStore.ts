@@ -29,7 +29,7 @@ type AppState = {
 export const useAppStore = create<AppState>((set) => ({
   destination: 'home',
   cameraMode: 'prescription',
-  locale: 'en',
+  locale: 'hi',
   voiceState: 'idle',
   typedMessage: '',
   showCameraResult: false,
