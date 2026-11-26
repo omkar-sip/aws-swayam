@@ -8,6 +8,8 @@ import { useProfileStore } from './store/profileStore'
 import { firebaseServices } from './lib/firebaseClient'
 import { signOutOfSwayam, subscribeToAuthSession } from './lib/auth'
 import { getMyRoleRequest, submitRoleRequest } from './lib/roleRequests'
+import { respondToReminderOnBackend } from './lib/reminders'
+import { LOCAL_EMERGENCY_GUIDANCE, triggerEmergencySos } from './lib/emergencySos'
 import { confirmVoiceAction, runVoiceTurn, saveConversation, type ChatTurn } from './lib/workflows'
 import { matchesDonePhrase, matchesWakeWord, stripDonePhrase } from './lib/wakeWord'
 import { startSwayamTour } from './lib/tour'
@@ -78,18 +80,20 @@ function App() {
       const now = new Date()
       const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}-${now.getHours()}:${now.getMinutes()}`
       for (const r of activeReminders) {
+        const nowMs = now.getTime()
+        if (r.snoozeUntilMillis && nowMs < r.snoozeUntilMillis) continue
         const key = `${r.id}:${dateKey}`
         if (firedKeysRef.current.has(key)) continue
-        let isDue = false
+        let isDue = Boolean(r.snoozeUntilMillis && nowMs >= r.snoozeUntilMillis)
         const timeMatch = r.time.trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)?$/i)
-        if (timeMatch) {
+        if (!isDue && timeMatch) {
           let hour = Number(timeMatch[1])
           const minute = Number(timeMatch[2])
           const ampm = timeMatch[3]?.toUpperCase()
           if (ampm === 'PM' && hour < 12) hour += 12
           if (ampm === 'AM' && hour === 12) hour = 0
           isDue = now.getHours() === hour && now.getMinutes() === minute
-        } else {
+        } else if (!isDue) {
           const everyMatch = r.frequency.match(/every\s+(\d+)\s+hour/i)
           if (everyMatch) {
             const interval = Math.max(1, Number(everyMatch[1]))
@@ -98,6 +102,9 @@ function App() {
         }
         if (isDue) {
           firedKeysRef.current.add(key)
+          if (r.snoozeUntilMillis) {
+            useProfileStore.getState().updateReminder(r.id, { snoozeUntilMillis: null })
+          }
           setDueReminder(r)
           setLiveMessage(`Reminder: ${r.name}`)
           if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -478,24 +485,51 @@ function App() {
             <span className="reminder-alert-badge">Reminder</span>
             <h2 id="due-reminder-title">{dueReminder.name}</h2>
             <p>{dueReminder.time ? `${dueReminder.time} · ` : ''}{dueReminder.frequency}</p>
-            <div className="reminder-alert-actions">
+            <div className="reminder-alert-actions" style={{ flexWrap: 'wrap' }}>
               <button
                 type="button"
                 className="button button-primary"
-                onClick={() => setDueReminder(null)}
+                onClick={() => {
+                  const target = dueReminder
+                  useProfileStore.getState().respondToReminder(target.id, 'completed')
+                  setDueReminder(null)
+                  setLiveMessage(`${target.name} marked completed`)
+                  if (session?.role === 'senior') {
+                    void respondToReminderOnBackend({ reminderId: target.id, occurrenceId: target.lastOccurrenceId ?? undefined, title: target.name, response: 'completed' }).catch(() => {})
+                  }
+                }}
               >
-                ✓ Got it
+                ✅ Completed
               </button>
               <button
                 type="button"
                 className="button button-secondary"
                 onClick={() => {
-                  const snoozed = dueReminder
+                  const target = dueReminder
+                  useProfileStore.getState().respondToReminder(target.id, 'not_completed')
                   setDueReminder(null)
-                  window.setTimeout(() => setDueReminder(snoozed), 5 * 60 * 1000)
+                  setLiveMessage(`${target.name} marked not completed`)
+                  if (session?.role === 'senior') {
+                    void respondToReminderOnBackend({ reminderId: target.id, occurrenceId: target.lastOccurrenceId ?? undefined, title: target.name, response: 'not_completed' }).catch(() => {})
+                  }
                 }}
               >
-                Snooze 5 min
+                ❌ Not Completed
+              </button>
+              <button
+                type="button"
+                className="button button-quiet"
+                onClick={() => {
+                  const target = dueReminder
+                  useProfileStore.getState().respondToReminder(target.id, 'snoozed', 15)
+                  setDueReminder(null)
+                  setLiveMessage(`${target.name} snoozed for 15 minutes`)
+                  if (session?.role === 'senior') {
+                    void respondToReminderOnBackend({ reminderId: target.id, occurrenceId: target.lastOccurrenceId ?? undefined, title: target.name, response: 'snoozed', snoozeMinutes: 15 }).catch(() => {})
+                  }
+                }}
+              >
+                ⏰ Remind Later
               </button>
             </div>
           </div>
@@ -1175,8 +1209,92 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
         <Icon name="shield" size={16} />
         <span>{t.privacyNotice}</span>
       </div>
+
+      {/* Urgent Assistance (SOS) */}
+      <SosCard setLiveMessage={setLiveMessage} />
     </div>
   </section>
+}
+
+function SosCard({ setLiveMessage }: { setLiveMessage: (msg: string) => void }) {
+  const session = useAuthStore((state) => state.session)
+  const [confirmOpen, setConfirmOpen] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [statusText, setStatusText] = useState('')
+
+  async function handleTriggerSos() {
+    setSending(true)
+    setStatusText('')
+    try {
+      if (session?.role === 'senior') {
+        const res = await triggerEmergencySos()
+        setStatusText(
+          `Urgent alert sent (${res.eventTimeLabel}). ${res.localEmergencyGuidance}`,
+        )
+      } else {
+        setStatusText(
+          `Sign in as an elderly user to notify linked guardians automatically. ${LOCAL_EMERGENCY_GUIDANCE}`,
+        )
+      }
+      setLiveMessage('Urgent assistance request recorded')
+    } catch {
+      setStatusText(
+        `Could not reach guardian alert service right now. ${LOCAL_EMERGENCY_GUIDANCE}`,
+      )
+    } finally {
+      setSending(false)
+      setConfirmOpen(false)
+    }
+  }
+
+  return (
+    <div style={{ marginTop: '12px' }}>
+      <button
+        type="button"
+        className="button button-secondary"
+        style={{ width: '100%', borderColor: '#dc2626', color: '#b91c1c', fontWeight: 700 }}
+        onClick={() => setConfirmOpen(true)}
+      >
+        🆘 Urgent Help (SOS)
+      </button>
+      {statusText && (
+        <div className="reminder-card" role="alert" style={{ marginTop: '8px', borderColor: '#dc2626' }}>
+          <div className="reminder-card-body">
+            <strong>Emergency Assistance</strong>
+            <small>{statusText}</small>
+          </div>
+        </div>
+      )}
+      {confirmOpen && (
+        <div className="reminder-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="sos-dialog-title">
+          <div className="reminder-alert-card">
+            <span className="reminder-alert-badge" style={{ background: '#fee2e2', color: '#b91c1c' }}>Urgent Assistance</span>
+            <h2 id="sos-dialog-title">Need immediate help?</h2>
+            <p>{LOCAL_EMERGENCY_GUIDANCE}</p>
+            <div className="reminder-alert-actions" style={{ flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="button button-primary"
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+                disabled={sending}
+                onClick={() => void handleTriggerSos()}
+              >
+                {sending ? 'Sending alert…' : 'Notify My Guardians Now'}
+              </button>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={sending}
+                onClick={() => setConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 

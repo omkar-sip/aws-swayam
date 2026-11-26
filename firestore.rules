@@ -64,6 +64,20 @@ service cloud.firestore {
         // Audit events are written by trusted server code only.
         allow write: if false;
       }
+
+      match /reminderOccurrences/{occurrenceId} {
+        allow read: if isSenior(seniorId) || approvedScope(seniorId, 'reminders');
+        allow write: if false;
+      }
+
+      match /emergencyEvents/{eventId} {
+        allow read: if isSenior(seniorId) || (
+          signedIn()
+          && request.auth.token.get('role', '') == 'guardian'
+          && get(/databases/$(database)/documents/seniors/$(seniorId)/guardianGrants/$(request.auth.uid)).data.status == 'approved'
+        );
+        allow write: if false;
+      }
     }
 
     match /roleRequests/{userId} {

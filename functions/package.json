@@ -6,7 +6,7 @@
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test lib/authorization.node-check.js"
+    "test": "npm run build && node --test lib/authorization.node-check.js lib/telegram.node-check.js lib/reminders.node-check.js lib/guardianReminders.node-check.js lib/guardianReports.node-check.js lib/emergencySos.node-check.js"
   },
   "dependencies": {
     "firebase-admin": "latest",

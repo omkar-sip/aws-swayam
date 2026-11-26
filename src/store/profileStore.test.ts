@@ -42,6 +42,31 @@ describe('profileStore editability', () => {
     expect(useProfileStore.getState().reminders.some((r) => r.id === added.id)).toBe(false)
   })
 
+  it('records Completed, Not Completed, and Remind Later responses across all 6 categories', () => {
+    const store = useProfileStore.getState()
+    const categories = ['hydration', 'meals', 'medication', 'activity', 'appointments', 'sleep'] as const
+    for (const cat of categories) {
+      store.addReminder({ name: `${cat} item`, time: '10:00 AM', frequency: 'Daily', category: cat, active: true })
+    }
+    const items = useProfileStore.getState().reminders
+    const hydrationItem = items.find((r) => r.category === 'hydration' && r.name === 'hydration item')!
+    const mealsItem = items.find((r) => r.category === 'meals')!
+    const sleepItem = items.find((r) => r.category === 'sleep')!
+
+    const prevAck = useProfileStore.getState().wellbeing.remindersAcknowledged
+    store.respondToReminder(hydrationItem.id, 'completed')
+    store.respondToReminder(mealsItem.id, 'not_completed')
+    store.respondToReminder(sleepItem.id, 'snoozed', 15)
+
+    const updated = useProfileStore.getState()
+    expect(updated.reminders.find((r) => r.id === hydrationItem.id)?.lastResponse).toBe('completed')
+    expect(updated.reminders.find((r) => r.id === mealsItem.id)?.lastResponse).toBe('not_completed')
+    expect(updated.reminders.find((r) => r.id === sleepItem.id)?.lastResponse).toBe('snoozed')
+    expect(updated.reminders.find((r) => r.id === sleepItem.id)?.snoozeUntilMillis).toBeGreaterThan(Date.now())
+    expect(updated.wellbeing.remindersAcknowledged).toBe(prevAck + 1)
+    expect(updated.reminderHistory.length).toBeGreaterThanOrEqual(3)
+  })
+
   it('manages guardian connections and sharing permissions with revocation', () => {
     const store = useProfileStore.getState()
     store.addGuardian({ name: 'Meera', relationship: 'Niece', role: 'primary', connected: true })

@@ -7,15 +7,60 @@ import { onSchedule } from 'firebase-functions/v2/scheduler'
 import { cutoffMillis, retentionPolicy } from './retention.js'
 import { analyzeDocumentWithGemini, classifyIntent, detectRequestedLocale, hashProviderEventId, idempotencyToken, mockVoiceResponse, normalizeMetaEvents, orchestrateWithGemini, providerStatus, sendWhatsAppText, synthesizeWithSarvam, syntheticDocumentResult, transcribeWithSarvam, verifyMetaSignature, type ChatHistoryTurn, type DocumentImageInput, type SupportedLocale } from './integrations.js'
 import { hasActiveConsentScope } from './authorization.js'
+import { buildYesNoKeyboard, createTelegramApiClient, generateLinkToken, isValidTelegramUpdate, processTelegramUpdate, verifyPatientGrantAccess, verifyTelegramSecretHeader, type TelegramActionRecord, type TelegramStore } from './telegram.js'
+import {
+  applyGuardianEscalationDecision,
+  applyUserResponseToOccurrence,
+  buildGuardianReminderAlertText,
+  CATEGORY_POLICIES,
+  computeNextOccurrenceMillis,
+  evaluateOccurrenceTick,
+  isValidReminderCategory,
+  isValidTimeZone,
+  validateMedicationSafety,
+  type ReminderCategory,
+  type ReminderDefinition,
+  type ReminderOccurrence,
+  type ReminderRecurrence,
+} from './reminders.js'
+import {
+  applyGuardianReminderTelegramDecision,
+  buildGuardianConfirmationText,
+  buildUpcomingSummaryText,
+  validateGuardianReminderInput,
+  type GuardianManagedReminder,
+  type GuardianReminderOperation,
+} from './guardianReminders.js'
+import {
+  applySosGuardianDecision,
+  buildSosTelegramMessage,
+  formatEmergencyTime,
+  LOCAL_EMERGENCY_GUIDANCE,
+  type EmergencyDeliveryRecord,
+  type EmergencyEventRecord,
+} from './emergencySos.js'
+import {
+  buildDailySnapshotReport,
+  buildWeeklyGuardianReport,
+  formatDailyActionFollowupText,
+  formatDailySnapshotTelegramText,
+  formatWeeklyReportTelegramText,
+  formatZonedDateIso,
+  isDailyReportDue,
+  isWeeklyReportDue,
+  type CheckinRecord,
+  type GuardianReportPreferences,
+} from './guardianReports.js'
 
 initializeApp()
 
 const db = getFirestore()
 const auth = getAuth()
 const callableOptions = { region: 'asia-south1', enforceAppCheck: process.env.SWAYAM_ENFORCE_APPCHECK === 'true' } as const
+const telegramCallableOptions = callableOptions
 const allowedScopes = ['checkins', 'reminders', 'documents', 'transcripts'] as const
 type ConsentScope = (typeof allowedScopes)[number]
-type AuditAction = 'role_approved' | 'guardian_invite_created' | 'guardian_invite_redeemed' | 'guardian_invite_revoked' | 'checkin_confirmed' | 'reminder_proposed' | 'reminder_approved' | 'reminder_rejected' | 'whatsapp_event_received' | 'notification_sent' | 'summary_created'
+type AuditAction = 'role_approved' | 'guardian_invite_created' | 'guardian_invite_redeemed' | 'guardian_invite_revoked' | 'checkin_confirmed' | 'reminder_proposed' | 'reminder_approved' | 'reminder_rejected' | 'whatsapp_event_received' | 'notification_sent' | 'summary_created' | 'telegram_linked' | 'telegram_disconnected' | 'telegram_action_recorded' | 'telegram_test_sent' | 'emergency_sos_triggered' | 'emergency_sos_responded' | 'emergency_sos_resolved'
 
 function requireUser(request: CallableRequest) {
   if (!request.auth) throw new HttpsError('unauthenticated', 'Sign in before continuing.')
@@ -578,4 +623,1563 @@ export const retentionSweep = onSchedule({ schedule: 'every 24 hours', timeZone:
   })
 
   if (deletedInvites + deletedRoleRequests + deletedAuditEvents > 0) await batch.commit()
+})
+
+function createFirestoreTelegramStore(): TelegramStore {
+  return {
+    async recordWebhookUpdateOnce(updateId: number) {
+      const ref = db.doc(`telegramWebhookUpdates/${updateId}`)
+      return db.runTransaction(async (transaction) => {
+        const snap = await transaction.get(ref)
+        if (snap.exists) return false
+        transaction.create(ref, { schemaVersion: 1, updateId, receivedAt: FieldValue.serverTimestamp() })
+        return true
+      })
+    },
+    async consumeLinkToken(tokenHash, chatId, profile, nowMillis) {
+      const tokenRef = db.doc(`telegramLinkTokens/${tokenHash}`)
+      const preSnap = await tokenRef.get()
+      if (!preSnap.exists) return { ok: false, reason: 'not_found' }
+      const preData = preSnap.data()!
+      const guardianUid = typeof preData.guardianUid === 'string' ? preData.guardianUid : ''
+      if (!guardianUid) return { ok: false, reason: 'not_found' }
+      const guardianUser = await auth.getUser(guardianUid).catch(() => null)
+      if (!guardianUser || guardianUser.customClaims?.role !== 'guardian') {
+        return { ok: false, reason: 'not_guardian' }
+      }
+
+      return db.runTransaction(async (transaction) => {
+        const snap = await transaction.get(tokenRef)
+        if (!snap.exists) return { ok: false, reason: 'not_found' }
+        const data = snap.data()!
+        if (data.status !== 'pending') return { ok: false, reason: 'already_used' }
+        const expiresAt = data.expiresAt instanceof Timestamp ? data.expiresAt.toMillis() : 0
+        if (expiresAt < nowMillis) return { ok: false, reason: 'expired' }
+
+        const userRef = db.doc(`users/${guardianUid}`)
+        const userSnap = await transaction.get(userRef)
+        const previousChatId = userSnap.data()?.telegram?.chatId
+        if (typeof previousChatId === 'string' && previousChatId && previousChatId !== chatId) {
+          transaction.delete(db.doc(`telegramChatIndex/${previousChatId}`))
+        }
+
+        transaction.update(tokenRef, {
+          status: 'used',
+          telegramChatId: chatId,
+          usedAt: FieldValue.serverTimestamp(),
+        })
+        transaction.set(
+          userRef,
+          {
+            schemaVersion: 1,
+            telegram: {
+              connected: true,
+              chatId,
+              username: profile.username ?? null,
+              firstName: profile.firstName ?? null,
+              linkedAt: FieldValue.serverTimestamp(),
+              updatedAt: FieldValue.serverTimestamp(),
+            },
+          },
+          { merge: true },
+        )
+        transaction.set(db.doc(`telegramChatIndex/${chatId}`), {
+          schemaVersion: 1,
+          guardianUid,
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+        return { ok: true, guardianUid }
+      })
+    },
+    async resolveGuardianByChatId(chatId) {
+      const indexSnap = await db.doc(`telegramChatIndex/${chatId}`).get()
+      const guardianUid = indexSnap.data()?.guardianUid
+      if (typeof guardianUid !== 'string' || !guardianUid) return null
+      const userSnap = await db.doc(`users/${guardianUid}`).get()
+      const telegram = userSnap.data()?.telegram
+      if (!telegram?.connected || telegram.chatId !== chatId) return null
+      return guardianUid
+    },
+    async processYesNoCallback({ actionId, decision, chatId, guardianUid, nowMillis }) {
+      const actionRef = db.doc(`telegramActions/${actionId}`)
+      return db.runTransaction(async (transaction) => {
+        const snap = await transaction.get(actionRef)
+        if (!snap.exists) return { ok: false, reason: 'not_found' }
+        const action = snap.data() as TelegramActionRecord & { expiresAt?: Timestamp }
+        if (action.guardianUid !== guardianUid || action.telegramChatId !== chatId) {
+          return { ok: false, reason: 'unauthorized' }
+        }
+        if (action.status === 'responded') {
+          return { ok: false, reason: 'duplicate', existingDecision: action.decision }
+        }
+        const expiresAtMillis = action.expiresAt instanceof Timestamp ? action.expiresAt.toMillis() : action.expiresAtMillis ?? 0
+        if (action.status === 'expired' || expiresAtMillis < nowMillis) {
+          transaction.update(actionRef, { status: 'expired', updatedAt: FieldValue.serverTimestamp() })
+          return { ok: false, reason: 'expired' }
+        }
+        if (action.seniorId) {
+          const grantSnap = await transaction.get(db.doc(`seniors/${action.seniorId}/guardianGrants/${guardianUid}`))
+          if (!grantSnap.exists || !verifyPatientGrantAccess(grantSnap.data(), action.requiredScope ?? null)) {
+            return { ok: false, reason: 'access_revoked' }
+          }
+        }
+        transaction.update(actionRef, {
+          status: 'responded',
+          decision,
+          respondedByChatId: chatId,
+          respondedAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+        if (action.type === 'reminder_escalation' && action.seniorId && action.occurrenceId) {
+          const occRef = db.doc(`seniors/${action.seniorId}/reminderOccurrences/${action.occurrenceId}`)
+          const occSnap = await transaction.get(occRef)
+          if (occSnap.exists) {
+            const updatedOcc = applyGuardianEscalationDecision(occSnap.data() as ReminderOccurrence, decision, nowMillis)
+            transaction.update(occRef, {
+              escalationStatus: updatedOcc.escalationStatus,
+              guardianResponse: updatedOcc.guardianResponse,
+              extraReminderScheduled: updatedOcc.extraReminderScheduled,
+              userResponse: updatedOcc.userResponse,
+              snoozeUntilMillis: updatedOcc.snoozeUntilMillis,
+              nextAttemptAtMillis: updatedOcc.nextAttemptAtMillis,
+              updatedAtMillis: updatedOcc.updatedAtMillis,
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          }
+        }
+        if (action.type === 'guardian_reminder_confirm' && action.seniorId && action.reminderId && action.operation) {
+          const remRef = db.doc(`seniors/${action.seniorId}/reminders/${action.reminderId}`)
+          const remSnap = await transaction.get(remRef)
+          if (remSnap.exists) {
+            const updatedRem = applyGuardianReminderTelegramDecision(
+              remSnap.data() as GuardianManagedReminder,
+              action.operation as GuardianReminderOperation,
+              decision,
+              nowMillis,
+            )
+            transaction.update(remRef, {
+              category: updatedRem.category,
+              title: updatedRem.title,
+              description: updatedRem.description,
+              scheduledTime: updatedRem.scheduledTime,
+              localTime: updatedRem.localTime,
+              timezone: updatedRem.timezone,
+              recurrence: updatedRem.recurrence,
+              active: updatedRem.active,
+              status: updatedRem.status,
+              dosageConfirmed: updatedRem.dosageConfirmed,
+              pendingChange: updatedRem.pendingChange ?? null,
+              nextOccurrenceAtMillis: updatedRem.nextOccurrenceAtMillis,
+              nextOccurrenceAt: updatedRem.nextOccurrenceAtMillis !== null ? Timestamp.fromMillis(updatedRem.nextOccurrenceAtMillis) : null,
+              updatedAtMillis: updatedRem.updatedAtMillis,
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+          }
+        }
+        if (action.type === 'emergency_sos' && action.seniorId && action.eventId) {
+          const eventRef = db.doc(`seniors/${action.seniorId}/emergencyEvents/${action.eventId}`)
+          const eventSnap = await transaction.get(eventRef)
+          if (eventSnap.exists) {
+            const currentEvent = eventSnap.data() as EmergencyEventRecord
+            const { event: updatedEvent, shouldEscalateBackup } = applySosGuardianDecision(
+              currentEvent,
+              guardianUid,
+              decision,
+              nowMillis,
+            )
+            transaction.update(eventRef, {
+              status: updatedEvent.status,
+              backupEscalated: updatedEvent.backupEscalated,
+              responses: updatedEvent.responses,
+              updatedAtMillis: updatedEvent.updatedAtMillis,
+              updatedAt: FieldValue.serverTimestamp(),
+            })
+            if (shouldEscalateBackup && updatedEvent.backupGuardians.length > 0) {
+              // Schedule backup escalation notification asynchronously after transaction via notificationJobs.
+              for (const backupUid of updatedEvent.backupGuardians) {
+                transaction.set(db.collection('notificationJobs').doc(), {
+                  schemaVersion: 1,
+                  channel: 'telegram_sos_backup',
+                  seniorId: action.seniorId,
+                  guardianId: backupUid,
+                  eventId: action.eventId,
+                  status: 'queued',
+                  createdAt: FieldValue.serverTimestamp(),
+                })
+              }
+            }
+          }
+        }
+        if (action.seniorId) {
+          const auditType: AuditAction =
+            action.type === 'guardian_reminder_confirm'
+              ? decision === 'yes'
+                ? 'reminder_approved'
+                : 'reminder_rejected'
+              : action.type === 'emergency_sos'
+                ? 'emergency_sos_responded'
+                : 'telegram_action_recorded'
+          transaction.set(
+            db.collection(`seniors/${action.seniorId}/auditEvents`).doc(),
+            auditEvent(action.seniorId, guardianUid, auditType, 'telegramAction', actionId, `${action.type}:${decision}`),
+          )
+        }
+        return { ok: true, question: action.question, decision, seniorId: action.seniorId ?? null }
+      })
+    },
+  }
+}
+
+/** Telegram Bot API webhook: secret-token verification, dedupe, /start linking, and YES/NO callbacks only. */
+export const telegramWebhook = onRequest(
+  { region: 'asia-south1' },
+  async (request, response) => {
+    if (request.method !== 'POST') {
+      response.status(405).send('Method not allowed')
+      return
+    }
+    const expectedSecret = process.env.TELEGRAM_WEBHOOK_SECRET || ''
+    if (!verifyTelegramSecretHeader(request.header('x-telegram-bot-api-secret-token'), expectedSecret)) {
+      response.status(401).send('Unauthorized')
+      return
+    }
+    if (!isValidTelegramUpdate(request.body)) {
+      response.status(400).json({ ok: false, error: 'Invalid Telegram update payload' })
+      return
+    }
+
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+    if (!botToken) {
+      console.error('telegramWebhook missing TELEGRAM_BOT_TOKEN')
+      response.status(503).json({ ok: false, error: 'Telegram bot is not configured' })
+      return
+    }
+
+    try {
+      const api = createTelegramApiClient(botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+      const store = createFirestoreTelegramStore()
+      const outcome = await processTelegramUpdate(request.body, store, api)
+      response.status(200).json({ ok: true, status: outcome.status })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unknown Telegram webhook error'
+      console.error('telegramWebhook processing error', { updateId: request.body.update_id, message: message.slice(0, 160) })
+      response.status(500).json({ ok: false })
+    }
+  },
+)
+
+/** Returns the signed-in guardian's Telegram connection status. */
+export const getTelegramStatus = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    return {
+      connected: false,
+      requiresGuardianRole: true,
+      role: typeof user.token.role === 'string' ? user.token.role : 'unassigned',
+      username: null,
+      linkedAt: null,
+    }
+  }
+  const snap = await db.doc(`users/${user.uid}`).get()
+  const telegram = snap.data()?.telegram
+  const linkedAt = telegram?.linkedAt instanceof Timestamp ? telegram.linkedAt.toDate().toISOString() : null
+  return {
+    connected: telegram?.connected === true && typeof telegram?.chatId === 'string' && telegram.chatId.length > 0,
+    requiresGuardianRole: false,
+    role: 'guardian',
+    username: typeof telegram?.username === 'string' ? telegram.username : null,
+    linkedAt,
+  }
+})
+
+/** Generates a single-use, 10-minute linking token and Telegram deep link for the guardian. */
+export const createTelegramLinkToken = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    throw new HttpsError('permission-denied', 'Only an approved guardian account can connect Telegram.')
+  }
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  const rawBotUsername = (process.env.TELEGRAM_BOT_USERNAME ?? '').trim().replace(/^@/, '')
+  let botUsername = rawBotUsername && rawBotUsername !== 'replace-me' ? rawBotUsername : ''
+  const api = createTelegramApiClient(botToken, botUsername)
+  if (!botUsername) {
+    try {
+      botUsername = await api.getBotUsername()
+    } catch {
+      throw new HttpsError('failed-precondition', 'Telegram bot is not configured on the server yet.')
+    }
+  }
+
+  const { token, tokenHash } = generateLinkToken()
+  const expiresInSeconds = 10 * 60
+  const expiresAt = Timestamp.fromMillis(Date.now() + expiresInSeconds * 1000)
+
+  const existingPending = await db
+    .collection('telegramLinkTokens')
+    .where('guardianUid', '==', user.uid)
+    .where('status', '==', 'pending')
+    .limit(10)
+    .get()
+  const batch = db.batch()
+  existingPending.docs.forEach((doc) => batch.update(doc.ref, { status: 'revoked', updatedAt: FieldValue.serverTimestamp() }))
+  batch.set(db.doc(`telegramLinkTokens/${tokenHash}`), {
+    schemaVersion: 1,
+    guardianUid: user.uid,
+    status: 'pending',
+    expiresAt,
+    createdAt: FieldValue.serverTimestamp(),
+  })
+  await batch.commit()
+
+  return {
+    deepLink: `https://t.me/${botUsername}?start=${token}`,
+    botUsername,
+    expiresInSeconds,
+  }
+})
+
+/** Disconnects the guardian's Telegram chat from Swayam. */
+export const disconnectTelegram = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    throw new HttpsError('permission-denied', 'Only an approved guardian account can disconnect Telegram.')
+  }
+  const userRef = db.doc(`users/${user.uid}`)
+  const chatId = await db.runTransaction(async (transaction) => {
+    const snap = await transaction.get(userRef)
+    const existingChatId = snap.data()?.telegram?.chatId
+    transaction.set(
+      userRef,
+      {
+        schemaVersion: 1,
+        telegram: {
+          connected: false,
+          chatId: null,
+          username: null,
+          firstName: null,
+          updatedAt: FieldValue.serverTimestamp(),
+        },
+      },
+      { merge: true },
+    )
+    if (typeof existingChatId === 'string' && existingChatId) {
+      transaction.delete(db.doc(`telegramChatIndex/${existingChatId}`))
+      return existingChatId
+    }
+    return null
+  })
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  if (chatId && botToken) {
+    const api = createTelegramApiClient(botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+    await api.sendMessage(chatId, 'Your Telegram has been disconnected from Swayam.').catch(() => undefined)
+  }
+  return { connected: false }
+})
+
+/** Sends a YES/NO test notification to the guardian's linked Telegram chat. */
+export const sendTelegramTestNotification = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    throw new HttpsError('permission-denied', 'Only an approved guardian account can send a test notification.')
+  }
+  const userSnap = await db.doc(`users/${user.uid}`).get()
+  const telegram = userSnap.data()?.telegram
+  if (!telegram?.connected || typeof telegram.chatId !== 'string' || !telegram.chatId) {
+    throw new HttpsError('failed-precondition', 'Connect your Telegram account first.')
+  }
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  if (!botToken) {
+    throw new HttpsError('failed-precondition', 'Telegram bot token is not configured on the server.')
+  }
+
+  const actionId = idempotencyToken().slice(0, 24)
+  const question = 'Swayam test alert: Did you receive this notification?'
+  const expiresAt = Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000)
+  const api = createTelegramApiClient(botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+  const sent = await api.sendMessage(telegram.chatId, question, buildYesNoKeyboard(actionId))
+
+  await db.doc(`telegramActions/${actionId}`).set({
+    schemaVersion: 1,
+    actionId,
+    type: 'test_connection',
+    guardianUid: user.uid,
+    seniorId: null,
+    requiredScope: null,
+    question,
+    status: 'pending',
+    expiresAt,
+    telegramChatId: telegram.chatId,
+    telegramMessageId: sent.messageId,
+    createdAt: FieldValue.serverTimestamp(),
+  })
+
+  return { sent: true, actionId }
+})
+
+async function notifyLinkedGuardiansYesNo(input: {
+  seniorId: string
+  reminderId: string
+  occurrenceId: string
+  question: string
+  botToken: string
+}): Promise<string[]> {
+  if (!input.botToken) return []
+  const grantsSnap = await db
+    .collection(`seniors/${input.seniorId}/guardianGrants`)
+    .where('status', '==', 'approved')
+    .limit(10)
+    .get()
+  const api = createTelegramApiClient(input.botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+  const actionIds: string[] = []
+
+  for (const grantDoc of grantsSnap.docs) {
+    if (!hasActiveConsentScope(grantDoc.data(), 'reminders')) continue
+    const guardianUid = grantDoc.id
+    const userSnap = await db.doc(`users/${guardianUid}`).get()
+    const telegram = userSnap.data()?.telegram
+    if (!telegram?.connected || typeof telegram.chatId !== 'string' || !telegram.chatId) continue
+
+    const actionId = idempotencyToken().slice(0, 24)
+    const sent = await api.sendMessage(telegram.chatId, input.question, buildYesNoKeyboard(actionId)).catch(() => null)
+    if (!sent) continue
+
+    await db.doc(`telegramActions/${actionId}`).set({
+      schemaVersion: 1,
+      actionId,
+      type: 'reminder_escalation',
+      guardianUid,
+      seniorId: input.seniorId,
+      requiredScope: 'reminders',
+      reminderId: input.reminderId,
+      occurrenceId: input.occurrenceId,
+      question: input.question,
+      status: 'pending',
+      expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+      telegramChatId: telegram.chatId,
+      telegramMessageId: sent.messageId,
+      createdAt: FieldValue.serverTimestamp(),
+    })
+    actionIds.push(actionId)
+  }
+  return actionIds
+}
+
+/** Creates or updates a persistent, timezone-aware reminder for the signed-in senior. */
+export const saveReminder = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'senior')) {
+    throw new HttpsError('permission-denied', 'Only an approved senior can save active reminders.')
+  }
+  const category = request.data?.category
+  if (!isValidReminderCategory(category)) {
+    throw new HttpsError('invalid-argument', 'Choose a supported reminder category.')
+  }
+  const title = typeof request.data?.title === 'string' ? request.data.title.trim().slice(0, 160) : ''
+  const description = typeof request.data?.description === 'string' ? request.data.description.trim().slice(0, 400) : ''
+  const scheduledTime = typeof request.data?.scheduledTime === 'string' ? request.data.scheduledTime.trim().slice(0, 40) : '09:00'
+  const rawTimezone = typeof request.data?.timezone === 'string' ? request.data.timezone.trim() : 'Asia/Kolkata'
+  const timezone = isValidTimeZone(rawTimezone) ? rawTimezone : 'Asia/Kolkata'
+  const active = request.data?.active !== false
+  const dosageConfirmed = request.data?.dosageConfirmed === true
+  const aiGenerated = request.data?.aiGenerated === true
+
+  if (!title) throw new HttpsError('invalid-argument', 'Reminder title is required.')
+  const medCheck = validateMedicationSafety({ category, aiGenerated, dosageConfirmed })
+  if (!medCheck.allowed) {
+    throw new HttpsError('failed-precondition', medCheck.reason ?? 'Medication confirmation required.')
+  }
+
+  const rawRecurrence = (request.data?.recurrence ?? { type: 'daily' }) as Partial<ReminderRecurrence>
+  const recurrenceType =
+    rawRecurrence.type === 'once' || rawRecurrence.type === 'daily' || rawRecurrence.type === 'weekly' || rawRecurrence.type === 'interval_hours'
+      ? rawRecurrence.type
+      : 'daily'
+  const recurrence: ReminderRecurrence = {
+    type: recurrenceType,
+    ...(typeof rawRecurrence.intervalHours === 'number' ? { intervalHours: Math.max(1, Math.min(24, rawRecurrence.intervalHours)) } : {}),
+    ...(Array.isArray(rawRecurrence.daysOfWeek) ? { daysOfWeek: rawRecurrence.daysOfWeek.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6) } : {}),
+    ...(typeof rawRecurrence.dateIso === 'string' ? { dateIso: rawRecurrence.dateIso.slice(0, 10) } : {}),
+  }
+
+  const nowMillis = Date.now()
+  const reminderId = typeof request.data?.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(request.data.id)
+    ? request.data.id
+    : idempotencyToken().slice(0, 20)
+  const nextMillis = active ? computeNextOccurrenceMillis({ scheduledTime, timezone, recurrence }, nowMillis) : null
+
+  const docData = {
+    schemaVersion: 2,
+    id: reminderId,
+    elderlyUserId: user.uid,
+    seniorId: user.uid,
+    category,
+    title,
+    description,
+    scheduledTime,
+    localTime: scheduledTime,
+    timezone,
+    recurrence,
+    active,
+    status: active ? 'active' : 'paused',
+    dosageConfirmed: category === 'medication' ? dosageConfirmed : false,
+    aiGenerated: false,
+    nextOccurrenceAtMillis: nextMillis,
+    nextOccurrenceAt: nextMillis !== null ? Timestamp.fromMillis(nextMillis) : null,
+    updatedAtMillis: nowMillis,
+    updatedAt: FieldValue.serverTimestamp(),
+  }
+
+  const ref = db.doc(`seniors/${user.uid}/reminders/${reminderId}`)
+  const existing = await ref.get()
+  await ref.set(
+    existing.exists ? docData : { ...docData, createdAtMillis: nowMillis, createdAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  )
+
+  return { reminderId, nextOccurrenceAtMillis: nextMillis, category, active }
+})
+
+/** Records Completed, Not Completed, or Remind Later (snoozed) for a reminder occurrence. */
+export const respondToReminderOccurrence = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'senior')) {
+    throw new HttpsError('permission-denied', 'Only the senior can respond to their reminders.')
+  }
+  const reminderId = typeof request.data?.reminderId === 'string' ? request.data.reminderId.trim() : ''
+  const occurrenceId = typeof request.data?.occurrenceId === 'string' ? request.data.occurrenceId.trim() : ''
+  const responseChoice = request.data?.response
+  const snoozeMinutes = typeof request.data?.snoozeMinutes === 'number' ? request.data.snoozeMinutes : undefined
+  if (!reminderId || (responseChoice !== 'completed' && responseChoice !== 'not_completed' && responseChoice !== 'snoozed')) {
+    throw new HttpsError('invalid-argument', 'Reminder id and a valid response (completed, not_completed, snoozed) are required.')
+  }
+
+  const nowMillis = Date.now()
+  const targetOccId = occurrenceId || `${reminderId}_${nowMillis}`
+  const occRef = db.doc(`seniors/${user.uid}/reminderOccurrences/${targetOccId}`)
+  const remSnap = await db.doc(`seniors/${user.uid}/reminders/${reminderId}`).get()
+
+  const result = await db.runTransaction(async (transaction) => {
+    const occSnap = await transaction.get(occRef)
+    let current: ReminderOccurrence
+    if (occSnap.exists) {
+      current = occSnap.data() as ReminderOccurrence
+    } else {
+      const rem = remSnap.data() as Partial<ReminderDefinition> | undefined
+      const category: ReminderCategory = isValidReminderCategory(rem?.category) ? rem.category : 'medication'
+      current = {
+        occurrenceId: targetOccId,
+        reminderId,
+        elderlyUserId: user.uid,
+        category,
+        title: rem?.title ?? (typeof request.data?.title === 'string' ? request.data.title.slice(0, 160) : 'Reminder'),
+        description: rem?.description ?? '',
+        scheduledForMillis: nowMillis,
+        timezone: rem?.timezone ?? 'Asia/Kolkata',
+        attempts: 1,
+        attemptTimestamps: [nowMillis],
+        nextAttemptAtMillis: null,
+        userResponse: 'pending',
+        completionTimestamp: null,
+        snoozeUntilMillis: null,
+        snoozeCount: 0,
+        escalationStatus: 'none',
+        guardianResponse: null,
+        guardianAlertActionId: null,
+        extraReminderScheduled: false,
+        createdAtMillis: nowMillis,
+        updatedAtMillis: nowMillis,
+      }
+    }
+    const applied = applyUserResponseToOccurrence(current, responseChoice, nowMillis, snoozeMinutes)
+    transaction.set(occRef, { ...applied.occurrence, updatedAt: FieldValue.serverTimestamp() }, { merge: true })
+    return applied
+  })
+
+  if (result.shouldNotifyGuardianConcern) {
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+    const seniorUser = await auth.getUser(user.uid).catch(() => null)
+    const seniorName = seniorUser?.displayName?.trim() || 'Your loved one'
+    const question = buildGuardianReminderAlertText(seniorName, result.occurrence.category, `${result.occurrence.title} — marked not completed`)
+    await notifyLinkedGuardiansYesNo({
+      seniorId: user.uid,
+      reminderId,
+      occurrenceId: targetOccId,
+      question,
+      botToken,
+    })
+  }
+
+  return {
+    occurrenceId: targetOccId,
+    userResponse: result.occurrence.userResponse,
+    snoozeUntilMillis: result.occurrence.snoozeUntilMillis,
+    completionTimestamp: result.occurrence.completionTimestamp,
+  }
+})
+
+/** Lists active reminders and open/recent occurrences for the signed-in senior. */
+export const listSeniorRemindersAndOccurrences = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'senior')) {
+    return { reminders: [], occurrences: [] }
+  }
+  const [remSnap, occSnap] = await Promise.all([
+    db.collection(`seniors/${user.uid}/reminders`).orderBy('updatedAtMillis', 'desc').limit(50).get(),
+    db.collection(`seniors/${user.uid}/reminderOccurrences`).orderBy('updatedAtMillis', 'desc').limit(30).get(),
+  ])
+  return {
+    reminders: remSnap.docs.map((d) => d.data()),
+    occurrences: occSnap.docs.map((d) => d.data()),
+  }
+})
+
+/** Persistent backend scheduler: generates due occurrences, enforces 3-attempt intervals, and escalates to Telegram. */
+export const processReminderSchedules = onSchedule(
+  { schedule: 'every 1 minutes', timeZone: 'Asia/Kolkata', region: 'asia-south1' },
+  async () => {
+    const nowMillis = Date.now()
+    const nowTs = Timestamp.fromMillis(nowMillis)
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+
+    // 1. Spawn due occurrences for active reminders & advance recurring schedules.
+    const dueReminders = await db
+      .collectionGroup('reminders')
+      .where('active', '==', true)
+      .where('nextOccurrenceAt', '<=', nowTs)
+      .limit(40)
+      .get()
+
+    for (const remDoc of dueReminders.docs) {
+      const rem = remDoc.data() as ReminderDefinition
+      const seniorId = rem.elderlyUserId || remDoc.ref.parent.parent?.id
+      if (!seniorId || !isValidReminderCategory(rem.category)) continue
+      const safety = validateMedicationSafety({
+        category: rem.category,
+        aiGenerated: rem.aiGenerated,
+        dosageConfirmed: rem.dosageConfirmed ?? true,
+      })
+      if (!safety.allowed) continue
+
+      const scheduledForMillis = rem.nextOccurrenceAtMillis ?? nowMillis
+      const occurrenceId = `${remDoc.id}_${scheduledForMillis}`
+      const occRef = db.doc(`seniors/${seniorId}/reminderOccurrences/${occurrenceId}`)
+      const nextMillis = rem.recurrence?.type === 'once'
+        ? null
+        : computeNextOccurrenceMillis(rem, Math.max(nowMillis + 1000, scheduledForMillis + 1000))
+
+      await db.runTransaction(async (transaction) => {
+        const existingOcc = await transaction.get(occRef)
+        if (!existingOcc.exists) {
+          const newOcc: ReminderOccurrence = {
+            occurrenceId,
+            reminderId: remDoc.id,
+            elderlyUserId: seniorId,
+            category: rem.category,
+            title: rem.title,
+            description: rem.description ?? '',
+            scheduledForMillis,
+            timezone: rem.timezone ?? 'Asia/Kolkata',
+            attempts: 0,
+            attemptTimestamps: [],
+            nextAttemptAtMillis: scheduledForMillis,
+            userResponse: 'pending',
+            completionTimestamp: null,
+            snoozeUntilMillis: null,
+            snoozeCount: 0,
+            escalationStatus: 'none',
+            guardianResponse: null,
+            guardianAlertActionId: null,
+            extraReminderScheduled: false,
+            createdAtMillis: nowMillis,
+            updatedAtMillis: nowMillis,
+          }
+          transaction.set(occRef, { ...newOcc, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp() })
+        }
+        transaction.update(remDoc.ref, {
+          active: rem.recurrence?.type === 'once' ? false : rem.active,
+          nextOccurrenceAtMillis: nextMillis,
+          nextOccurrenceAt: nextMillis !== null ? Timestamp.fromMillis(nextMillis) : null,
+          updatedAtMillis: nowMillis,
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+      })
+    }
+
+    // 2. Evaluate open occurrences (attempts 1..3 + snooze + 3-attempt Telegram escalation).
+    const openOccurrences = await db
+      .collectionGroup('reminderOccurrences')
+      .where('userResponse', 'in', ['pending', 'snoozed'])
+      .limit(60)
+      .get()
+
+    for (const occDoc of openOccurrences.docs) {
+      const occ = occDoc.data() as ReminderOccurrence
+      const seniorId = occ.elderlyUserId || occDoc.ref.parent.parent?.id
+      if (!seniorId) continue
+      const seniorUser = await auth.getUser(seniorId).catch(() => null)
+      const seniorName = seniorUser?.displayName?.trim() || 'Your loved one'
+
+      const outcome = evaluateOccurrenceTick(occ, nowMillis, seniorName, CATEGORY_POLICIES)
+      if (outcome.action === 'none') continue
+
+      if (outcome.action === 'dispatch_attempt') {
+        await occDoc.ref.update({
+          attempts: outcome.occurrence.attempts,
+          attemptTimestamps: outcome.occurrence.attemptTimestamps,
+          nextAttemptAtMillis: outcome.occurrence.nextAttemptAtMillis,
+          userResponse: outcome.occurrence.userResponse,
+          snoozeUntilMillis: outcome.occurrence.snoozeUntilMillis,
+          extraReminderScheduled: outcome.occurrence.extraReminderScheduled,
+          updatedAtMillis: nowMillis,
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+      } else if (outcome.action === 'escalate_to_guardian') {
+        const actionIds = await notifyLinkedGuardiansYesNo({
+          seniorId,
+          reminderId: occ.reminderId,
+          occurrenceId: occ.occurrenceId,
+          question: outcome.alertText,
+          botToken,
+        })
+        await occDoc.ref.update({
+          userResponse: outcome.occurrence.userResponse,
+          escalationStatus: outcome.occurrence.escalationStatus,
+          nextAttemptAtMillis: null,
+          guardianAlertActionId: actionIds[0] ?? null,
+          updatedAtMillis: nowMillis,
+          updatedAt: FieldValue.serverTimestamp(),
+        })
+      }
+    }
+  },
+)
+
+async function requireAuthorizedGuardianForSenior(guardianUid: string, seniorId: string) {
+  if (!seniorId) throw new HttpsError('invalid-argument', 'Select an elderly user first.')
+  const grantSnap = await db.doc(`seniors/${seniorId}/guardianGrants/${guardianUid}`).get()
+  if (!grantSnap.exists || !hasActiveConsentScope(grantSnap.data(), 'reminders')) {
+    throw new HttpsError('permission-denied', 'You do not have active reminder permission for this elderly user.')
+  }
+}
+
+async function cancelFutureUnattemptedOccurrences(seniorId: string, reminderId: string, nowMillis: number) {
+  const snap = await db
+    .collection(`seniors/${seniorId}/reminderOccurrences`)
+    .where('reminderId', '==', reminderId)
+    .where('userResponse', '==', 'pending')
+    .limit(30)
+    .get()
+  const batch = db.batch()
+  let count = 0
+  for (const doc of snap.docs) {
+    const data = doc.data() as Partial<ReminderOccurrence>
+    if ((data.attempts ?? 0) === 0 && (data.scheduledForMillis ?? 0) >= nowMillis) {
+      batch.delete(doc.ref)
+      count++
+    }
+  }
+  if (count > 0) await batch.commit()
+}
+
+async function sendGuardianConfirmationPrompt(input: {
+  guardianUid: string
+  seniorId: string
+  seniorName: string
+  reminderId: string
+  operation: GuardianReminderOperation
+  category: ReminderCategory
+  title: string
+  scheduledTime: string
+  recurrence: ReminderRecurrence
+  botToken: string
+}): Promise<{ sent: boolean; actionId: string | null }> {
+  const userSnap = await db.doc(`users/${input.guardianUid}`).get()
+  const telegram = userSnap.data()?.telegram
+  if (!telegram?.connected || typeof telegram.chatId !== 'string' || !telegram.chatId || !input.botToken) {
+    return { sent: false, actionId: null }
+  }
+  const question = buildGuardianConfirmationText({
+    operation: input.operation,
+    seniorName: input.seniorName,
+    category: input.category,
+    title: input.title,
+    scheduledTime: input.scheduledTime,
+    recurrence: input.recurrence,
+  })
+  const actionId = idempotencyToken().slice(0, 24)
+  const api = createTelegramApiClient(input.botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+  const sent = await api.sendMessage(telegram.chatId, question, buildYesNoKeyboard(actionId)).catch(() => null)
+  if (!sent) return { sent: false, actionId: null }
+
+  await db.doc(`telegramActions/${actionId}`).set({
+    schemaVersion: 1,
+    actionId,
+    type: 'guardian_reminder_confirm',
+    operation: input.operation,
+    guardianUid: input.guardianUid,
+    seniorId: input.seniorId,
+    requiredScope: 'reminders',
+    reminderId: input.reminderId,
+    question,
+    status: 'pending',
+    expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+    telegramChatId: telegram.chatId,
+    telegramMessageId: sent.messageId,
+    createdAt: FieldValue.serverTimestamp(),
+  })
+  return { sent: true, actionId }
+}
+
+/** Lists all authorized elderly users, their reminders, and occurrence history for the signed-in guardian. */
+export const listGuardianSeniorsAndReminders = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    return { requiresGuardianRole: true, seniors: [] }
+  }
+  const grantsSnap = await db
+    .collectionGroup('guardianGrants')
+    .where('guardianId', '==', user.uid)
+    .where('status', '==', 'approved')
+    .limit(20)
+    .get()
+
+  const seniors: Array<{
+    seniorId: string
+    seniorName: string
+    reminders: Array<Record<string, unknown>>
+    occurrences: Array<Record<string, unknown>>
+  }> = []
+
+  for (const grantDoc of grantsSnap.docs) {
+    if (!hasActiveConsentScope(grantDoc.data(), 'reminders')) continue
+    const seniorId = (grantDoc.data().seniorId as string) || grantDoc.ref.parent.parent?.id || ''
+    if (!seniorId) continue
+    const seniorUser = await auth.getUser(seniorId).catch(() => null)
+    const seniorName = seniorUser?.displayName?.trim() || seniorUser?.email?.split('@')[0] || 'Elderly User'
+    const [remSnap, occSnap] = await Promise.all([
+      db.collection(`seniors/${seniorId}/reminders`).orderBy('updatedAtMillis', 'desc').limit(50).get(),
+      db.collection(`seniors/${seniorId}/reminderOccurrences`).orderBy('updatedAtMillis', 'desc').limit(50).get(),
+    ])
+    seniors.push({
+      seniorId,
+      seniorName,
+      reminders: remSnap.docs.map((d) => d.data()).filter((r) => r.status !== 'deleted'),
+      occurrences: occSnap.docs.map((d) => d.data()),
+    })
+  }
+  return { requiresGuardianRole: false, seniors }
+})
+
+/** Creates a reminder for an authorized elderly user (optionally awaiting Telegram YES/NO approval). */
+export const guardianCreateReminder = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+
+  const validated = validateGuardianReminderInput((request.data ?? {}) as Record<string, unknown>)
+  if (!validated.ok) throw new HttpsError('invalid-argument', validated.error)
+
+  const requireTelegramConfirmation = request.data?.requireTelegramConfirmation === true || validated.category === 'medication'
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  const nowMillis = Date.now()
+  const reminderId = idempotencyToken().slice(0, 20)
+  const seniorUser = await auth.getUser(seniorId).catch(() => null)
+  const seniorName = seniorUser?.displayName?.trim() || 'your loved one'
+
+  let awaitingTelegram = false
+  let actionId: string | null = null
+  if (requireTelegramConfirmation) {
+    const prompt = await sendGuardianConfirmationPrompt({
+      guardianUid: user.uid,
+      seniorId,
+      seniorName,
+      reminderId,
+      operation: 'create',
+      category: validated.category,
+      title: validated.title,
+      scheduledTime: validated.scheduledTime,
+      recurrence: validated.recurrence,
+      botToken,
+    })
+    awaitingTelegram = prompt.sent
+    actionId = prompt.actionId
+  }
+
+  const active = !awaitingTelegram
+  const nextMillis = active
+    ? computeNextOccurrenceMillis(
+        { scheduledTime: validated.scheduledTime, timezone: validated.timezone, recurrence: validated.recurrence },
+        nowMillis,
+      )
+    : null
+
+  await db.doc(`seniors/${seniorId}/reminders/${reminderId}`).set({
+    schemaVersion: 2,
+    id: reminderId,
+    elderlyUserId: seniorId,
+    seniorId,
+    creatorUid: user.uid,
+    category: validated.category,
+    title: validated.title,
+    description: validated.description,
+    scheduledTime: validated.scheduledTime,
+    localTime: validated.scheduledTime,
+    timezone: validated.timezone,
+    recurrence: validated.recurrence,
+    active,
+    status: awaitingTelegram ? 'pending_telegram_approval' : 'active',
+    dosageConfirmed: validated.category === 'medication' ? validated.dosageConfirmed : false,
+    aiGenerated: false,
+    pendingChange: null,
+    nextOccurrenceAtMillis: nextMillis,
+    nextOccurrenceAt: nextMillis !== null ? Timestamp.fromMillis(nextMillis) : null,
+    createdAtMillis: nowMillis,
+    updatedAtMillis: nowMillis,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  await db.collection(`seniors/${seniorId}/auditEvents`).add(
+    auditEvent(seniorId, user.uid, 'reminder_proposed', 'reminder', reminderId, 'guardian_reminder_create'),
+  )
+
+  return {
+    reminderId,
+    status: awaitingTelegram ? 'pending_telegram_approval' : 'active',
+    telegramActionId: actionId,
+    nextOccurrenceAtMillis: nextMillis,
+  }
+})
+
+/** Edits a reminder while preserving completed occurrence history. */
+export const guardianEditReminder = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  const reminderId = typeof request.data?.reminderId === 'string' ? request.data.reminderId.trim() : ''
+  if (!reminderId) throw new HttpsError('invalid-argument', 'Reminder id is required.')
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+
+  const remRef = db.doc(`seniors/${seniorId}/reminders/${reminderId}`)
+  const remSnap = await remRef.get()
+  if (!remSnap.exists) throw new HttpsError('not-found', 'Reminder not found.')
+  const existing = remSnap.data() as GuardianManagedReminder
+
+  const validated = validateGuardianReminderInput((request.data ?? {}) as Record<string, unknown>)
+  if (!validated.ok) throw new HttpsError('invalid-argument', validated.error)
+
+  const significantMedChange =
+    validated.category === 'medication' &&
+    (validated.title !== existing.title ||
+      validated.scheduledTime !== existing.scheduledTime ||
+      validated.description !== existing.description)
+  const requireTelegramConfirmation = request.data?.requireTelegramConfirmation === true || significantMedChange
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  const nowMillis = Date.now()
+  const seniorUser = await auth.getUser(seniorId).catch(() => null)
+  const seniorName = seniorUser?.displayName?.trim() || 'your loved one'
+
+  if (requireTelegramConfirmation) {
+    const prompt = await sendGuardianConfirmationPrompt({
+      guardianUid: user.uid,
+      seniorId,
+      seniorName,
+      reminderId,
+      operation: 'edit',
+      category: validated.category,
+      title: validated.title,
+      scheduledTime: validated.scheduledTime,
+      recurrence: validated.recurrence,
+      botToken,
+    })
+    if (prompt.sent) {
+      await remRef.update({
+        pendingChange: {
+          operation: 'edit',
+          category: validated.category,
+          title: validated.title,
+          description: validated.description,
+          scheduledTime: validated.scheduledTime,
+          timezone: validated.timezone,
+          recurrence: validated.recurrence,
+          dosageConfirmed: validated.dosageConfirmed,
+          requestedBy: user.uid,
+          requestedAtMillis: nowMillis,
+        },
+        updatedAtMillis: nowMillis,
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      return { reminderId, status: 'pending_telegram_approval', telegramActionId: prompt.actionId }
+    }
+  }
+
+  const nextMillis = existing.active
+    ? computeNextOccurrenceMillis(
+        { scheduledTime: validated.scheduledTime, timezone: validated.timezone, recurrence: validated.recurrence },
+        nowMillis,
+      )
+    : null
+  await remRef.update({
+    category: validated.category,
+    title: validated.title,
+    description: validated.description,
+    scheduledTime: validated.scheduledTime,
+    localTime: validated.scheduledTime,
+    timezone: validated.timezone,
+    recurrence: validated.recurrence,
+    dosageConfirmed: validated.category === 'medication' ? validated.dosageConfirmed : false,
+    pendingChange: null,
+    nextOccurrenceAtMillis: nextMillis,
+    nextOccurrenceAt: nextMillis !== null ? Timestamp.fromMillis(nextMillis) : null,
+    updatedAtMillis: nowMillis,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  await cancelFutureUnattemptedOccurrences(seniorId, reminderId, nowMillis)
+  return { reminderId, status: existing.status, nextOccurrenceAtMillis: nextMillis }
+})
+
+/** Deactivates/deletes a reminder, cancels future unattempted occurrences, and preserves historical records. */
+export const guardianDeleteReminder = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  const reminderId = typeof request.data?.reminderId === 'string' ? request.data.reminderId.trim() : ''
+  if (!reminderId) throw new HttpsError('invalid-argument', 'Reminder id is required.')
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+
+  const remRef = db.doc(`seniors/${seniorId}/reminders/${reminderId}`)
+  const remSnap = await remRef.get()
+  if (!remSnap.exists) throw new HttpsError('not-found', 'Reminder not found.')
+  const existing = remSnap.data() as GuardianManagedReminder
+  const nowMillis = Date.now()
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+
+  if (request.data?.requireTelegramConfirmation === true) {
+    const seniorUser = await auth.getUser(seniorId).catch(() => null)
+    const seniorName = seniorUser?.displayName?.trim() || 'your loved one'
+    const prompt = await sendGuardianConfirmationPrompt({
+      guardianUid: user.uid,
+      seniorId,
+      seniorName,
+      reminderId,
+      operation: 'delete',
+      category: existing.category,
+      title: existing.title,
+      scheduledTime: existing.scheduledTime,
+      recurrence: existing.recurrence,
+      botToken,
+    })
+    if (prompt.sent) {
+      await remRef.update({
+        pendingChange: { operation: 'delete', requestedBy: user.uid, requestedAtMillis: nowMillis },
+        updatedAtMillis: nowMillis,
+        updatedAt: FieldValue.serverTimestamp(),
+      })
+      return { reminderId, status: 'pending_telegram_approval', telegramActionId: prompt.actionId }
+    }
+  }
+
+  await remRef.update({
+    active: false,
+    status: 'deleted',
+    pendingChange: null,
+    nextOccurrenceAtMillis: null,
+    nextOccurrenceAt: null,
+    updatedAtMillis: nowMillis,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  await cancelFutureUnattemptedOccurrences(seniorId, reminderId, nowMillis)
+  return { reminderId, status: 'deleted' }
+})
+
+/** Sends a read-only upcoming reminders summary with a dashboard link to the guardian's Telegram chat. */
+export const sendGuardianUpcomingSummaryToTelegram = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+
+  const userSnap = await db.doc(`users/${user.uid}`).get()
+  const telegram = userSnap.data()?.telegram
+  if (!telegram?.connected || typeof telegram.chatId !== 'string' || !telegram.chatId) {
+    throw new HttpsError('failed-precondition', 'Connect your Telegram account first.')
+  }
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  if (!botToken) throw new HttpsError('failed-precondition', 'Telegram bot token is not configured.')
+
+  const seniorUser = await auth.getUser(seniorId).catch(() => null)
+  const seniorName = seniorUser?.displayName?.trim() || 'Elderly User'
+  const remSnap = await db.collection(`seniors/${seniorId}/reminders`).where('active', '==', true).limit(20).get()
+  const reminders = remSnap.docs.map((d) => d.data() as GuardianManagedReminder)
+  const dashboardUrl = 'https://swayam-sahayak.web.app'
+  const summaryText = buildUpcomingSummaryText(seniorName, reminders, dashboardUrl)
+
+  const api = createTelegramApiClient(botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+  await api.sendMessage(telegram.chatId, summaryText)
+  return { sent: true, count: reminders.length }
+})
+
+async function loadSeniorReportInputs(seniorId: string, guardianUid: string, timezone: string) {
+  const grantSnap = await db.doc(`seniors/${seniorId}/guardianGrants/${guardianUid}`).get()
+  if (!grantSnap.exists) throw new HttpsError('permission-denied', 'Guardian access not found.')
+  const allowReminders = hasActiveConsentScope(grantSnap.data(), 'reminders')
+  const allowCheckins = hasActiveConsentScope(grantSnap.data(), 'checkins')
+  if (!allowReminders && !allowCheckins) {
+    throw new HttpsError('permission-denied', 'Active reminder or check-in sharing scope is required.')
+  }
+
+  const seniorUser = await auth.getUser(seniorId).catch(() => null)
+  const seniorName = seniorUser?.displayName?.trim() || seniorUser?.email?.split('@')[0] || 'Elderly User'
+  const cutoffMillis = Date.now() - 8 * 24 * 60 * 60 * 1000
+
+  const [occSnap, checkinSnap] = await Promise.all([
+    allowReminders
+      ? db.collection(`seniors/${seniorId}/reminderOccurrences`).where('scheduledForMillis', '>=', cutoffMillis).limit(200).get()
+      : Promise.resolve(null),
+    allowCheckins
+      ? db.collection(`seniors/${seniorId}/checkins`).where('createdAt', '>=', Timestamp.fromMillis(cutoffMillis)).limit(50).get()
+      : Promise.resolve(null),
+  ])
+
+  const occurrences = (occSnap?.docs.map((d) => d.data() as ReminderOccurrence) ?? [])
+  const checkins: CheckinRecord[] = (checkinSnap?.docs.map((d) => {
+    const data = d.data()
+    const createdAtMillis = data.createdAt instanceof Timestamp ? data.createdAt.toMillis() : Number(data.createdAtMillis ?? 0)
+    return {
+      createdAtMillis,
+      mood: typeof data.mood === 'string' ? data.mood : undefined,
+      wellbeing: typeof data.wellbeing === 'string' ? data.wellbeing : undefined,
+      note: typeof data.note === 'string' ? data.note : undefined,
+    }
+  }) ?? [])
+
+  const reportDate = formatZonedDateIso(Date.now(), timezone)
+  const daily = buildDailySnapshotReport({ seniorId, seniorName, reportDate, timezone, occurrences, checkins })
+  const weekly = buildWeeklyGuardianReport({ seniorId, seniorName, endDate: reportDate, timezone, occurrences, checkins })
+  return { daily, weekly, allowReminders, allowCheckins }
+}
+
+/** On-demand Daily Snapshot, Weekly Report, and Report Preferences for the Guardian Dashboard. */
+export const getGuardianReports = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  if (!seniorId) throw new HttpsError('invalid-argument', 'Senior id is required.')
+
+  const prefRef = db.doc(`users/${user.uid}/reportPreferences/${seniorId}`)
+  const prefSnap = await prefRef.get()
+  const rawPref = prefSnap.data() as Partial<GuardianReportPreferences> | undefined
+  const requestedTz = typeof request.data?.timezone === 'string' && isValidTimeZone(request.data.timezone)
+    ? request.data.timezone
+    : rawPref?.timezone && isValidTimeZone(rawPref.timezone)
+      ? rawPref.timezone
+      : 'Asia/Kolkata'
+
+  const { daily, weekly } = await loadSeniorReportInputs(seniorId, user.uid, requestedTz)
+  const preferences: GuardianReportPreferences = {
+    schemaVersion: 1,
+    guardianUid: user.uid,
+    seniorId,
+    dailyEnabled: rawPref?.dailyEnabled ?? true,
+    dailyTime: rawPref?.dailyTime ?? '20:00',
+    weeklyEnabled: rawPref?.weeklyEnabled ?? true,
+    weeklyDayOfWeek: typeof rawPref?.weeklyDayOfWeek === 'number' ? rawPref.weeklyDayOfWeek : 0,
+    weeklyTime: rawPref?.weeklyTime ?? '09:00',
+    timezone: requestedTz,
+    lastDailySentDate: rawPref?.lastDailySentDate,
+    lastWeeklySentWeekKey: rawPref?.lastWeeklySentWeekKey,
+    lastDailyStatus: rawPref?.lastDailyStatus,
+    lastWeeklyStatus: rawPref?.lastWeeklyStatus,
+    updatedAtMillis: rawPref?.updatedAtMillis ?? Date.now(),
+  }
+
+  return { daily, weekly, preferences }
+})
+
+/** Saves persistent daily and weekly Telegram report schedule preferences. */
+export const saveGuardianReportPreferences = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+
+  const dailyEnabled = request.data?.dailyEnabled !== false
+  const dailyTime = typeof request.data?.dailyTime === 'string' ? request.data.dailyTime.trim().slice(0, 10) : '20:00'
+  const weeklyEnabled = request.data?.weeklyEnabled !== false
+  const weeklyDayOfWeek = Number.isInteger(request.data?.weeklyDayOfWeek) && request.data.weeklyDayOfWeek >= 0 && request.data.weeklyDayOfWeek <= 6
+    ? request.data.weeklyDayOfWeek
+    : 0
+  const weeklyTime = typeof request.data?.weeklyTime === 'string' ? request.data.weeklyTime.trim().slice(0, 10) : '09:00'
+  const rawTz = typeof request.data?.timezone === 'string' ? request.data.timezone.trim() : 'Asia/Kolkata'
+  const timezone = isValidTimeZone(rawTz) ? rawTz : 'Asia/Kolkata'
+  const nowMillis = Date.now()
+
+  await db.doc(`users/${user.uid}/reportPreferences/${seniorId}`).set(
+    {
+      schemaVersion: 1,
+      guardianUid: user.uid,
+      seniorId,
+      dailyEnabled,
+      dailyTime,
+      weeklyEnabled,
+      weeklyDayOfWeek,
+      weeklyTime,
+      timezone,
+      updatedAtMillis: nowMillis,
+      updatedAt: FieldValue.serverTimestamp(),
+    },
+    { merge: true },
+  )
+  return { saved: true, timezone }
+})
+
+async function deliverGuardianReportToTelegram(input: {
+  guardianUid: string
+  seniorId: string
+  kind: 'daily' | 'weekly'
+  timezone: string
+  botToken: string
+}): Promise<{ status: 'sent' | 'skipped_not_connected' | 'failed' }> {
+  const userSnap = await db.doc(`users/${input.guardianUid}`).get()
+  const telegram = userSnap.data()?.telegram
+  if (!telegram?.connected || typeof telegram.chatId !== 'string' || !telegram.chatId || !input.botToken) {
+    return { status: 'skipped_not_connected' }
+  }
+  const { daily, weekly } = await loadSeniorReportInputs(input.seniorId, input.guardianUid, input.timezone)
+  const api = createTelegramApiClient(input.botToken, process.env.TELEGRAM_BOT_USERNAME ?? '')
+  try {
+    if (input.kind === 'daily') {
+      await api.sendMessage(telegram.chatId, formatDailySnapshotTelegramText(daily))
+      // Only attach YES/NO buttons when an unanswered reminder requires a decision.
+      const followup = formatDailyActionFollowupText(daily)
+      if (followup && daily.actionableUnanswered) {
+        const actionId = idempotencyToken().slice(0, 24)
+        const sent = await api.sendMessage(telegram.chatId, followup, buildYesNoKeyboard(actionId))
+        await db.doc(`telegramActions/${actionId}`).set({
+          schemaVersion: 1,
+          actionId,
+          type: 'reminder_escalation',
+          guardianUid: input.guardianUid,
+          seniorId: input.seniorId,
+          requiredScope: 'reminders',
+          reminderId: daily.actionableUnanswered.reminderId,
+          occurrenceId: daily.actionableUnanswered.occurrenceId,
+          question: followup,
+          status: 'pending',
+          expiresAt: Timestamp.fromMillis(Date.now() + 24 * 60 * 60 * 1000),
+          telegramChatId: telegram.chatId,
+          telegramMessageId: sent.messageId,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+      }
+    } else {
+      await api.sendMessage(telegram.chatId, formatWeeklyReportTelegramText(weekly))
+    }
+    return { status: 'sent' }
+  } catch {
+    return { status: 'failed' }
+  }
+}
+
+/** Sends a Daily or Weekly report on demand to the guardian's linked Telegram chat. */
+export const sendGuardianReportToTelegram = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian account required.')
+  const seniorId = typeof request.data?.seniorId === 'string' ? request.data.seniorId.trim() : ''
+  const kind = request.data?.kind === 'weekly' ? 'weekly' : 'daily'
+  await requireAuthorizedGuardianForSenior(user.uid, seniorId)
+  const rawTz = typeof request.data?.timezone === 'string' && isValidTimeZone(request.data.timezone) ? request.data.timezone : 'Asia/Kolkata'
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  const outcome = await deliverGuardianReportToTelegram({ guardianUid: user.uid, seniorId, kind, timezone: rawTz, botToken })
+  if (outcome.status === 'skipped_not_connected') {
+    throw new HttpsError('failed-precondition', 'Connect your Telegram account first.')
+  }
+  return outcome
+})
+
+/** Scheduled automatic delivery of Daily and Weekly guardian reports with duplicate prevention. */
+export const dispatchGuardianReports = onSchedule(
+  { schedule: 'every 5 minutes', timeZone: 'Asia/Kolkata', region: 'asia-south1' },
+  async () => {
+    const nowMillis = Date.now()
+    const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+    const prefsSnap = await db.collectionGroup('reportPreferences').limit(100).get()
+
+    for (const prefDoc of prefsSnap.docs) {
+      const pref = prefDoc.data() as GuardianReportPreferences
+      if (!pref.guardianUid || !pref.seniorId) continue
+      const grantSnap = await db.doc(`seniors/${pref.seniorId}/guardianGrants/${pref.guardianUid}`).get()
+      if (!grantSnap.exists) continue
+      if (!hasActiveConsentScope(grantSnap.data(), 'reminders') && !hasActiveConsentScope(grantSnap.data(), 'checkins')) {
+        continue
+      }
+
+      const dailyCheck = isDailyReportDue(pref, nowMillis)
+      if (dailyCheck.due) {
+        const lockKey = `daily_${pref.guardianUid}_${pref.seniorId}_${dailyCheck.dateIso}`
+        const lockRef = db.doc(`guardianReportDeliveries/${lockKey}`)
+        const acquired = await db.runTransaction(async (tx) => {
+          const existing = await tx.get(lockRef)
+          if (existing.exists) return false
+          tx.create(lockRef, { schemaVersion: 1, kind: 'daily', guardianUid: pref.guardianUid, seniorId: pref.seniorId, dateIso: dailyCheck.dateIso, createdAt: FieldValue.serverTimestamp() })
+          return true
+        })
+        if (acquired) {
+          const res = await deliverGuardianReportToTelegram({
+            guardianUid: pref.guardianUid,
+            seniorId: pref.seniorId,
+            kind: 'daily',
+            timezone: pref.timezone,
+            botToken,
+          })
+          await prefDoc.ref.update({ lastDailySentDate: dailyCheck.dateIso, lastDailyStatus: res.status, updatedAtMillis: nowMillis })
+        }
+      }
+
+      const weeklyCheck = isWeeklyReportDue(pref, nowMillis)
+      if (weeklyCheck.due) {
+        const lockKey = `weekly_${pref.guardianUid}_${pref.seniorId}_${weeklyCheck.dateIso}`
+        const lockRef = db.doc(`guardianReportDeliveries/${lockKey}`)
+        const acquired = await db.runTransaction(async (tx) => {
+          const existing = await tx.get(lockRef)
+          if (existing.exists) return false
+          tx.create(lockRef, { schemaVersion: 1, kind: 'weekly', guardianUid: pref.guardianUid, seniorId: pref.seniorId, dateIso: weeklyCheck.dateIso, createdAt: FieldValue.serverTimestamp() })
+          return true
+        })
+        if (acquired) {
+          const res = await deliverGuardianReportToTelegram({
+            guardianUid: pref.guardianUid,
+            seniorId: pref.seniorId,
+            kind: 'weekly',
+            timezone: pref.timezone,
+            botToken,
+          })
+          await prefDoc.ref.update({ lastWeeklySentWeekKey: weeklyCheck.dateIso, lastWeeklyStatus: res.status, updatedAtMillis: nowMillis })
+        }
+      }
+    }
+  },
+)
+
+async function dispatchSosToGuardians(input: {
+  seniorId: string
+  seniorName: string
+  eventId: string
+  eventTimeLabel: string
+  guardianUids: string[]
+  isBackup: boolean
+  botToken: string
+}): Promise<{ deliveries: EmergencyDeliveryRecord[]; notified: string[] }> {
+  const deliveries: EmergencyDeliveryRecord[] = []
+  const notified: string[] = []
+  const api = input.botToken ? createTelegramApiClient(input.botToken, process.env.TELEGRAM_BOT_USERNAME ?? '') : null
+  const message = buildSosTelegramMessage(input.seniorName, input.eventTimeLabel)
+  const nowMillis = Date.now()
+
+  for (const guardianUid of input.guardianUids) {
+    const userSnap = await db.doc(`users/${guardianUid}`).get()
+    const userData = userSnap.data()
+    const telegram = userData?.telegram
+    if (api && telegram?.connected && typeof telegram.chatId === 'string' && telegram.chatId) {
+      const actionId = idempotencyToken().slice(0, 24)
+      const sent = await api.sendMessage(telegram.chatId, message, buildYesNoKeyboard(actionId)).catch(() => null)
+      if (sent) {
+        await db.doc(`telegramActions/${actionId}`).set({
+          schemaVersion: 1,
+          actionId,
+          type: 'emergency_sos',
+          guardianUid,
+          seniorId: input.seniorId,
+          requiredScope: null,
+          eventId: input.eventId,
+          question: message,
+          status: 'pending',
+          expiresAt: Timestamp.fromMillis(nowMillis + 24 * 60 * 60 * 1000),
+          telegramChatId: telegram.chatId,
+          telegramMessageId: sent.messageId,
+          createdAt: FieldValue.serverTimestamp(),
+        })
+        const record: EmergencyDeliveryRecord = {
+          guardianUid,
+          channel: 'telegram',
+          status: 'sent',
+          attemptAtMillis: nowMillis,
+          isBackup: input.isBackup,
+        }
+        deliveries.push(record)
+        notified.push(guardianUid)
+        await db.doc(`seniors/${input.seniorId}/emergencyEvents/${input.eventId}/deliveries/${guardianUid}`).set(record)
+        continue
+      }
+    }
+
+    // Fallback delivery record (never rely solely on Telegram).
+    const fallbackRecord: EmergencyDeliveryRecord = {
+      guardianUid,
+      channel: 'fallback_queue',
+      status: telegram?.connected ? 'failed' : 'not_linked',
+      attemptAtMillis: nowMillis,
+      isBackup: input.isBackup,
+    }
+    deliveries.push(fallbackRecord)
+    await db.doc(`seniors/${input.seniorId}/emergencyEvents/${input.eventId}/deliveries/${guardianUid}`).set(fallbackRecord)
+    await db.doc(`notificationJobs/${input.eventId}_${guardianUid}`).set({
+      schemaVersion: 1,
+      channel: 'whatsapp',
+      seniorId: input.seniorId,
+      guardianId: guardianUid,
+      recipientWaId: userData?.whatsappWaId ?? null,
+      text: message,
+      status: userData?.whatsappWaId ? 'queued' : 'blocked_recipient_not_linked',
+      createdAt: FieldValue.serverTimestamp(),
+    })
+  }
+  return { deliveries, notified }
+}
+
+/** Triggers an urgent Emergency SOS assistance request from the authenticated senior. */
+export const triggerEmergencySos = onCall(telegramCallableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'senior')) {
+    throw new HttpsError('permission-denied', 'Only an authenticated senior can trigger an SOS request.')
+  }
+  const note = typeof request.data?.note === 'string' ? request.data.note.trim().slice(0, 300) : ''
+  const timezone = typeof request.data?.timezone === 'string' && isValidTimeZone(request.data.timezone)
+    ? request.data.timezone
+    : 'Asia/Kolkata'
+
+  const nowMillis = Date.now()
+  const eventId = `sos_${idempotencyToken().slice(0, 16)}`
+  const seniorUser = await auth.getUser(user.uid).catch(() => null)
+  const seniorName = seniorUser?.displayName?.trim() || seniorUser?.email?.split('@')[0] || 'Swayam User'
+  const eventTimeLabel = formatEmergencyTime(nowMillis, timezone)
+
+  const grantsSnap = await db
+    .collection(`seniors/${user.uid}/guardianGrants`)
+    .where('status', '==', 'approved')
+    .limit(20)
+    .get()
+  const allGuardianUids = grantsSnap.docs.map((d) => d.id)
+  const primaryGuardians = allGuardianUids.slice(0, 1)
+  const backupGuardians = allGuardianUids.slice(1)
+
+  const eventRecord: EmergencyEventRecord = {
+    schemaVersion: 1,
+    eventId,
+    seniorId: user.uid,
+    seniorName,
+    status: 'active',
+    createdAtMillis: nowMillis,
+    eventTimeLabel,
+    note,
+    localEmergencyGuidance: LOCAL_EMERGENCY_GUIDANCE,
+    notifiedGuardians: [],
+    backupGuardians,
+    backupEscalated: false,
+    responses: [],
+    resolvedAtMillis: null,
+    resolvedBy: null,
+    updatedAtMillis: nowMillis,
+  }
+
+  await db.doc(`seniors/${user.uid}/emergencyEvents/${eventId}`).set({
+    ...eventRecord,
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+
+  const botToken = process.env.TELEGRAM_BOT_TOKEN || ''
+  const { notified } = await dispatchSosToGuardians({
+    seniorId: user.uid,
+    seniorName,
+    eventId,
+    eventTimeLabel,
+    guardianUids: primaryGuardians.length > 0 ? primaryGuardians : allGuardianUids,
+    isBackup: false,
+    botToken,
+  })
+
+  if (notified.length > 0) {
+    await db.doc(`seniors/${user.uid}/emergencyEvents/${eventId}`).update({
+      notifiedGuardians: notified,
+      updatedAt: FieldValue.serverTimestamp(),
+    })
+  }
+  await db.collection(`seniors/${user.uid}/auditEvents`).add(
+    auditEvent(user.uid, user.uid, 'emergency_sos_triggered', 'emergencyEvent', eventId, 'urgent_assistance'),
+  )
+
+  return {
+    eventId,
+    status: 'active',
+    eventTimeLabel,
+    notifiedCount: notified.length,
+    totalAuthorizedGuardians: allGuardianUids.length,
+    localEmergencyGuidance: LOCAL_EMERGENCY_GUIDANCE,
+  }
+})
+
+/** Lists active and recent Emergency SOS events for all seniors authorized for the signed-in guardian. */
+export const listGuardianEmergencyEvents = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  if (!hasRole(request, 'guardian')) {
+    return { events: [] }
+  }
+  const grantsSnap = await db
+    .collectionGroup('guardianGrants')
+    .where('guardianId', '==', user.uid)
+    .where('status', '==', 'approved')
+    .limit(20)
+    .get()
+
+  const events: EmergencyEventRecord[] = []
+  for (const grantDoc of grantsSnap.docs) {
+    const seniorId = (grantDoc.data().seniorId as string) || grantDoc.ref.parent.parent?.id || ''
+    if (!seniorId) continue
+    const snap = await db
+      .collection(`seniors/${seniorId}/emergencyEvents`)
+      .orderBy('createdAtMillis', 'desc')
+      .limit(10)
+      .get()
+    snap.docs.forEach((doc) => events.push(doc.data() as EmergencyEventRecord))
+  }
+  events.sort((a, b) => b.createdAtMillis - a.createdAtMillis)
+  return { events }
+})
+
+/** Resolves an Emergency SOS event only after explicit confirmation in Swayam (never solely from Telegram YES/NO). */
+export const resolveEmergencySos = onCall(callableOptions, async (request) => {
+  const user = requireUser(request)
+  const seniorId = typeof request.data?.seniorId === 'string' && request.data.seniorId.trim()
+    ? request.data.seniorId.trim()
+    : user.uid
+  const eventId = typeof request.data?.eventId === 'string' ? request.data.eventId.trim() : ''
+  if (!eventId) throw new HttpsError('invalid-argument', 'Emergency event id is required.')
+
+  if (user.uid === seniorId) {
+    if (!hasRole(request, 'senior')) throw new HttpsError('permission-denied', 'Senior role required.')
+  } else {
+    if (!hasRole(request, 'guardian')) throw new HttpsError('permission-denied', 'Guardian role required.')
+    const grantSnap = await db.doc(`seniors/${seniorId}/guardianGrants/${user.uid}`).get()
+    if (!grantSnap.exists || grantSnap.data()?.status !== 'approved') {
+      throw new HttpsError('permission-denied', 'You are not authorized for this elderly user.')
+    }
+  }
+
+  const nowMillis = Date.now()
+  const ref = db.doc(`seniors/${seniorId}/emergencyEvents/${eventId}`)
+  const snap = await ref.get()
+  if (!snap.exists) throw new HttpsError('not-found', 'Emergency event not found.')
+  await ref.update({
+    status: 'resolved',
+    resolvedAtMillis: nowMillis,
+    resolvedBy: user.uid,
+    updatedAtMillis: nowMillis,
+    updatedAt: FieldValue.serverTimestamp(),
+  })
+  await db.collection(`seniors/${seniorId}/auditEvents`).add(
+    auditEvent(seniorId, user.uid, 'emergency_sos_resolved', 'emergencyEvent', eventId, 'urgent_assistance_resolved'),
+  )
+  return { eventId, status: 'resolved' }
 })

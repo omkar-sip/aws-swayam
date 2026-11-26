@@ -10,6 +10,16 @@ import {
   type ScanHistoryEntry,
 } from '../lib/workflows'
 import { useAppStore } from '../store/appStore'
+import { useAuthStore } from '../store/authStore'
+import {
+  REMINDER_CATEGORIES,
+  REMINDER_CATEGORY_LABELS,
+  respondToReminderOnBackend,
+  saveReminderToBackend,
+  type ReminderCategory,
+} from '../lib/reminders'
+import TelegramGuardianCard from './TelegramGuardianCard'
+import GuardianReminderDashboard from './GuardianReminderDashboard'
 import {
   useProfileStore,
   type InteractionMode,
@@ -417,19 +427,24 @@ function RoutineSection() {
    C. REMINDERS & MEDICATIONS
    ═══════════════════════════════════════════════════════════ */
 function RemindersSection() {
-  const { reminders, addReminder, updateReminder, toggleReminder, removeReminder } = useProfileStore()
+  const { reminders, addReminder, updateReminder, toggleReminder, removeReminder, respondToReminder } = useProfileStore()
+  const session = useAuthStore((state) => state.session)
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [name, setName] = useState('')
   const [time, setTime] = useState('')
   const [frequency, setFrequency] = useState('Daily')
   const [category, setCategory] = useState<Reminder['category']>('medication')
+  const [dosageConfirmed, setDosageConfirmed] = useState(true)
   const [savedNote, setSavedNote] = useState('')
 
   const categoryIcon: Record<string, React.ReactNode> = {
     medication: Icons.pill,
     hydration: Icons.water,
+    meals: Icons.reminder,
     activity: Icons.walk,
+    appointments: Icons.reminder,
+    sleep: Icons.reminder,
     other: Icons.reminder,
   }
 
@@ -439,6 +454,7 @@ function RemindersSection() {
     setTime('9:00 AM')
     setFrequency('Daily')
     setCategory('medication')
+    setDosageConfirmed(false)
     setAdding(true)
     setSavedNote('')
   }
@@ -450,47 +466,105 @@ function RemindersSection() {
     setTime(reminder.time)
     setFrequency(reminder.frequency)
     setCategory(reminder.category)
+    setDosageConfirmed(reminder.dosageConfirmed ?? true)
     setSavedNote('')
   }
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault()
     if (!name.trim()) return
+    if (category === 'medication' && !dosageConfirmed) {
+      setSavedNote('Please confirm the medication schedule and dosage before saving.')
+      return
+    }
+    const cleanName = name.trim()
+    const cleanTime = time.trim()
+    const cleanFreq = frequency.trim() || 'Daily'
+    const backendCategory: ReminderCategory = category === 'other' ? 'activity' : category
+
     if (editingId) {
       updateReminder(editingId, {
-        name: name.trim(),
-        time: time.trim(),
-        frequency: frequency.trim() || 'Daily',
+        name: cleanName,
+        time: cleanTime,
+        frequency: cleanFreq,
         category,
+        dosageConfirmed: category === 'medication' ? dosageConfirmed : undefined,
       })
+      if (session?.role === 'senior') {
+        void saveReminderToBackend({
+          id: editingId,
+          category: backendCategory,
+          title: cleanName,
+          scheduledTime: cleanTime || '09:00',
+          recurrence: cleanFreq.toLowerCase().includes('hour') ? { type: 'interval_hours', intervalHours: 2 } : { type: 'daily' },
+          active: true,
+          dosageConfirmed: category === 'medication' ? dosageConfirmed : false,
+        }).catch(() => {})
+      }
       setEditingId(null)
       setSavedNote('Reminder updated.')
     } else {
       addReminder({
-        name: name.trim(),
-        time: time.trim(),
-        frequency: frequency.trim() || 'Daily',
+        name: cleanName,
+        time: cleanTime,
+        frequency: cleanFreq,
         category,
         active: true,
+        dosageConfirmed: category === 'medication' ? dosageConfirmed : undefined,
       })
+      if (session?.role === 'senior') {
+        void saveReminderToBackend({
+          category: backendCategory,
+          title: cleanName,
+          scheduledTime: cleanTime || '09:00',
+          recurrence: cleanFreq.toLowerCase().includes('hour') ? { type: 'interval_hours', intervalHours: 2 } : { type: 'daily' },
+          active: true,
+          dosageConfirmed: category === 'medication' ? dosageConfirmed : false,
+        }).catch(() => {})
+      }
       setAdding(false)
       setSavedNote('Reminder added.')
+    }
+  }
+
+  function handleElderlyResponse(reminder: Reminder, response: 'completed' | 'not_completed' | 'snoozed') {
+    const snoozeMinutes = response === 'snoozed' ? 15 : undefined
+    respondToReminder(reminder.id, response, snoozeMinutes)
+    const label =
+      response === 'completed'
+        ? `${reminder.name} marked completed.`
+        : response === 'not_completed'
+          ? `${reminder.name} marked not completed.`
+          : `${reminder.name} snoozed for 15 minutes.`
+    setSavedNote(label)
+    if (session?.role === 'senior') {
+      void respondToReminderOnBackend({
+        reminderId: reminder.id,
+        occurrenceId: reminder.lastOccurrenceId ?? undefined,
+        title: reminder.name,
+        response,
+        snoozeMinutes,
+      }).catch(() => {})
     }
   }
 
   return (
     <div className="pp-detail-section">
       <h2 id="profile-section-title" className="pp-detail-title">My Reminders</h2>
-      <p className="pp-detail-desc">Tap a reminder status to pause or activate it, or edit anytime.</p>
+      <p className="pp-detail-desc">Tap a reminder status to pause or activate it, or record your response anytime.</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       <div className="pp-reminder-list">
         {reminders.map((r) => (
-          <div className="pp-reminder-item" key={r.id}>
+          <div className="pp-reminder-item" key={r.id} style={{ flexWrap: 'wrap', gap: '10px' }}>
             <span className="pp-reminder-icon">{categoryIcon[r.category] ?? Icons.reminder}</span>
             <div className="pp-reminder-body">
               <strong>{r.name}</strong>
-              <small>{r.time ? `${r.time} · ` : ''}{r.frequency}</small>
+              <small>
+                {REMINDER_CATEGORY_LABELS[r.category] ?? 'Other'}
+                {r.time ? ` · ${r.time}` : ''} · {r.frequency}
+                {r.lastResponse && r.lastResponse !== 'pending' ? ` · ${r.lastResponse.replace('_', ' ')}` : ''}
+              </small>
             </div>
             <div className="pp-reminder-controls">
               <button
@@ -520,6 +594,19 @@ function RemindersSection() {
                 Remove
               </button>
             </div>
+            {r.active && (
+              <div className="pp-action-row" style={{ width: '100%', flexWrap: 'wrap', gap: '6px' }}>
+                <button type="button" className="pp-action-btn pp-action-primary" onClick={() => handleElderlyResponse(r, 'completed')}>
+                  ✅ Completed
+                </button>
+                <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => handleElderlyResponse(r, 'not_completed')}>
+                  ❌ Not Completed
+                </button>
+                <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => handleElderlyResponse(r, 'snoozed')}>
+                  ⏰ Remind Later
+                </button>
+              </div>
+            )}
           </div>
         ))}
       </div>
@@ -568,12 +655,21 @@ function RemindersSection() {
             <label className="pp-field">
               <span>Category</span>
               <select value={category} onChange={(e) => setCategory(e.target.value as Reminder['category'])}>
-                <option value="medication">Medication</option>
-                <option value="hydration">Hydration</option>
-                <option value="activity">Activity</option>
-                <option value="other">Other</option>
+                {REMINDER_CATEGORIES.map((cat) => (
+                  <option key={cat} value={cat}>{REMINDER_CATEGORY_LABELS[cat]}</option>
+                ))}
               </select>
             </label>
+            {category === 'medication' && (
+              <label className="pp-field" style={{ flexDirection: 'row', alignItems: 'center', gap: '8px' }}>
+                <input
+                  type="checkbox"
+                  checked={dosageConfirmed}
+                  onChange={(e) => setDosageConfirmed(e.target.checked)}
+                />
+                <span>I confirm this medication schedule and dosage (Swayam never changes dosages).</span>
+              </label>
+            )}
             <div className="pp-action-row">
               <button type="submit" className="pp-action-btn">{editingId ? 'Save reminder' : 'Add reminder'}</button>
               <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => { setAdding(false); setEditingId(null) }}>
@@ -977,6 +1073,9 @@ function GuardiansSection() {
       ) : (
         <button type="button" className="pp-action-btn" onClick={() => { setSavedNote(''); setAdding(true) }}>Add guardian</button>
       )}
+
+      <TelegramGuardianCard />
+      <GuardianReminderDashboard />
     </div>
   )
 }

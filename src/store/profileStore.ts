@@ -33,8 +33,23 @@ export interface Reminder {
   name: string
   time: string
   frequency: string
-  category: 'medication' | 'hydration' | 'activity' | 'other'
+  category: 'hydration' | 'meals' | 'medication' | 'activity' | 'appointments' | 'sleep' | 'other'
   active: boolean
+  description?: string
+  timezone?: string
+  dosageConfirmed?: boolean
+  snoozeUntilMillis?: number | null
+  lastResponse?: 'pending' | 'completed' | 'not_completed' | 'snoozed' | 'unanswered'
+  lastOccurrenceId?: string | null
+}
+
+export interface ReminderHistoryEntry {
+  id: string
+  reminderId: string
+  title: string
+  category: Reminder['category']
+  response: 'completed' | 'not_completed' | 'snoozed'
+  timestamp: number
 }
 
 export interface Guardian {
@@ -100,10 +115,11 @@ const initialDemoData = {
   remindersPaused: false,
 
   reminders: [
-    { id: 'r1', name: 'Medication', time: '8:00 AM', frequency: 'Daily', category: 'medication' as const, active: true },
+    { id: 'r1', name: 'Medication', time: '8:00 AM', frequency: 'Daily', category: 'medication' as const, active: true, dosageConfirmed: true },
     { id: 'r2', name: 'Drink water', time: '', frequency: 'Every 2 hours', category: 'hydration' as const, active: true },
     { id: 'r3', name: 'Morning walk', time: '6:30 AM', frequency: 'Daily', category: 'activity' as const, active: true },
   ],
+  reminderHistory: [],
 
   conversationStyle: 'Friendly and calm',
   emotionalCheckinFreq: 'Once in the morning, once in evening',
@@ -245,6 +261,8 @@ interface ProfileState {
   updateReminder: (id: string, patch: Partial<Omit<Reminder, 'id'>>) => void
   toggleReminder: (id: string) => void
   removeReminder: (id: string) => void
+  respondToReminder: (id: string, response: 'completed' | 'not_completed' | 'snoozed', snoozeMinutes?: number) => void
+  reminderHistory: ReminderHistoryEntry[]
   updateWellbeingPrefs: (patch: Partial<Pick<ProfileState, 'conversationStyle' | 'emotionalCheckinFreq' | 'topicsEnjoyed' | 'activitiesEnjoyed' | 'socialPref' | 'comfortPref' | 'aiPersonality' | 'personalNotes'>>) => void
   updateHealth: (patch: Partial<Pick<ProfileState, 'allergies' | 'healthConditions' | 'mobility' | 'dietaryPrefs' | 'doctorContact' | 'emergencyContact' | 'accessibilityNeeds'>>) => void
   addGuardian: (guardian: Omit<Guardian, 'id'>) => void
@@ -308,6 +326,38 @@ export const useProfileStore = create<ProfileState>((set) => ({
     set((state) => ({
       reminders: state.reminders.filter((r) => r.id !== id),
     })),
+
+  respondToReminder: (id, response, snoozeMinutes = 15) =>
+    set((state) => {
+      const now = Date.now()
+      const target = state.reminders.find((r) => r.id === id)
+      const reminders = state.reminders.map((r) => {
+        if (r.id !== id) return r
+        return {
+          ...r,
+          lastResponse: response,
+          snoozeUntilMillis: response === 'snoozed' ? now + snoozeMinutes * 60 * 1000 : null,
+        }
+      })
+      const historyEntry: ReminderHistoryEntry | null = target
+        ? {
+            id: `rh-${now}-${Math.random().toString(36).slice(2, 6)}`,
+            reminderId: id,
+            title: target.name,
+            category: target.category,
+            response,
+            timestamp: now,
+          }
+        : null
+      return {
+        reminders,
+        reminderHistory: historyEntry ? [historyEntry, ...state.reminderHistory].slice(0, 50) : state.reminderHistory,
+        wellbeing:
+          response === 'completed'
+            ? { ...state.wellbeing, remindersAcknowledged: state.wellbeing.remindersAcknowledged + 1 }
+            : state.wellbeing,
+      }
+    }),
 
   updateWellbeingPrefs: (patch) => set((state) => ({ ...state, ...patch })),
 
