@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { HugeiconsIcon } from '@hugeicons/react'
 import { Home01Icon, User02Icon } from '@hugeicons/core-free-icons'
-import { getLocaleName, getMessages, locales, type Locale } from './lib/i18n'
+import { getLocaleName, getMessages, locales, translateData, type Locale } from './lib/i18n'
 import { useAppStore, type Destination } from './store/appStore'
 import { useAuthStore } from './store/authStore'
 import { useProfileStore } from './store/profileStore'
@@ -45,12 +45,12 @@ function Icon({ name, size = 24 }: { name: IconName; size?: number }) {
   return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>
 }
 
-function getTimeGreeting(): { text: string; icon: IconName } {
+function getTimeGreeting(t: Record<string, string>): { text: string; icon: IconName } {
   const hour = new Date().getHours()
-  if (hour >= 5 && hour < 12) return { text: 'Good morning', icon: 'sun' }
-  if (hour >= 12 && hour < 17) return { text: 'Good afternoon', icon: 'sun' }
-  if (hour >= 17 && hour < 21) return { text: 'Good evening', icon: 'moon' }
-  return { text: 'Good night', icon: 'moon' }
+  if (hour >= 5 && hour < 12) return { text: t.goodMorning, icon: 'sun' }
+  if (hour >= 12 && hour < 17) return { text: t.goodAfternoon, icon: 'sun' }
+  if (hour >= 17 && hour < 21) return { text: t.goodEvening, icon: 'moon' }
+  return { text: t.goodNight, icon: 'moon' }
 }
 
 function App() {
@@ -228,7 +228,7 @@ function App() {
           </button>
 
           {bellOpen && (
-            <div className="topbar-popover" role="region" aria-label="Active reminders">
+            <div className="topbar-popover" role="region" aria-label={t.reminders}>
               <div className="popover-head">
                 <strong>{t.reminders}</strong>
                 {typeof Notification !== 'undefined' && Notification.permission === 'default' && (
@@ -237,19 +237,19 @@ function App() {
                     className="popover-mini-btn"
                     onClick={() => void Notification.requestPermission()}
                   >
-                    Enable alerts
+                    {t.enableAlerts}
                   </button>
                 )}
               </div>
               {activeReminders.length === 0 ? (
-                <p className="popover-empty">No active reminders.</p>
+                <p className="popover-empty">{t.noActiveReminders}</p>
               ) : (
                 <ul className="bell-list">
                   {activeReminders.map((r) => (
                     <li key={r.id}>
                       <div>
-                        <strong>{r.name}</strong>
-                        <small>{r.time ? `${r.time} · ` : ''}{r.frequency}</small>
+                        <strong>{translateData(t, r.name)}</strong>
+                        <small>{r.time ? `${r.time} · ` : ''}{translateData(t, r.frequency)}</small>
                       </div>
                       <button
                         type="button"
@@ -259,7 +259,7 @@ function App() {
                           setDueReminder(r)
                         }}
                       >
-                        Preview
+                        {t.preview}
                       </button>
                     </li>
                   ))}
@@ -274,7 +274,7 @@ function App() {
                   navigate('profile')
                 }}
               >
-                Manage reminders →
+                {t.manageRemindersLink}
               </button>
             </div>
           )}
@@ -284,14 +284,14 @@ function App() {
               className="sidebar-backdrop"
               role="dialog"
               aria-modal="true"
-              aria-label="Menu"
+              aria-label={t.menu}
               onClick={(e) => {
                 if (e.target === e.currentTarget) setMenuOpen(false)
               }}
             >
               <aside className="sidebar-drawer">
                 <div className="sidebar-head">
-                  <strong>Menu</strong>
+                  <strong>{t.menu}</strong>
                   <button
                     type="button"
                     className="sidebar-close"
@@ -315,8 +315,8 @@ function App() {
                     <HugeiconsIcon icon={User02Icon} size={20} strokeWidth={1.9} />
                   </span>
                   <span className="sidebar-user-copy">
-                    <strong>{session?.user.displayName?.trim() || session?.user.phoneNumber || session?.user.email?.split('@')[0] || 'My Profile'}</strong>
-                    <small>Manage your profile &amp; reminders</small>
+                    <strong>{session?.user.displayName?.trim() || session?.user.phoneNumber || session?.user.email?.split('@')[0] || t.profile}</strong>
+                    <small>{t.manageProfileSubtitle}</small>
                   </span>
                   <span className="sidebar-chevron" aria-hidden="true">›</span>
                 </button>
@@ -341,14 +341,14 @@ function App() {
                       aria-expanded={menuGroup === 'care'}
                       onClick={() => setMenuGroup((prev) => (prev === 'care' ? null : 'care'))}
                     >
-                      <span>Care &amp; Reminders</span>
+                      <span>{t.careAndReminders}</span>
                       <span className={`sidebar-caret ${menuGroup === 'care' ? 'is-open' : ''}`} aria-hidden="true">⌄</span>
                     </button>
                     {menuGroup === 'care' && (
                       <div className="sidebar-sublist">
                         <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('reminders'); navigate('profile') }}>{t.reminders}</button>
-                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('routine'); navigate('profile') }}>My daily routine</button>
-                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('activities'); navigate('profile') }}>Activities &amp; exercises</button>
+                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('routine'); navigate('profile') }}>{t.myDailyRoutine}</button>
+                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('activities'); navigate('profile') }}>{t.activitiesAndExercises}</button>
                       </div>
                     )}
                   </div>
@@ -360,7 +360,7 @@ function App() {
                       aria-expanded={menuGroup === 'scanner'}
                       onClick={() => setMenuGroup((prev) => (prev === 'scanner' ? null : 'scanner'))}
                     >
-                      <span>Smart Scanner</span>
+                      <span>{t.smartScanner}</span>
                       <span className={`sidebar-caret ${menuGroup === 'scanner' ? 'is-open' : ''}`} aria-hidden="true">⌄</span>
                     </button>
                     {menuGroup === 'scanner' && (
@@ -379,13 +379,13 @@ function App() {
                       aria-expanded={menuGroup === 'resources'}
                       onClick={() => setMenuGroup((prev) => (prev === 'resources' ? null : 'resources'))}
                     >
-                      <span>History &amp; Guardians</span>
+                      <span>{t.historyAndGuardians}</span>
                       <span className={`sidebar-caret ${menuGroup === 'resources' ? 'is-open' : ''}`} aria-hidden="true">⌄</span>
                     </button>
                     {menuGroup === 'resources' && (
                       <div className="sidebar-sublist">
-                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('history'); navigate('profile') }}>Voice &amp; scan history</button>
-                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('guardians'); navigate('profile') }}>My family &amp; guardian</button>
+                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('history'); navigate('profile') }}>{t.voiceScanHistory}</button>
+                        <button type="button" onClick={() => { setMenuOpen(false); useProfileStore.getState().setSection('guardians'); navigate('profile') }}>{t.myFamilyGuardian}</button>
                       </div>
                     )}
                   </div>
@@ -399,13 +399,13 @@ function App() {
                       window.setTimeout(() => startSwayamTour(locale), 180)
                     }}
                   >
-                    <span>Take a tour</span>
+                    <span>{t.takeTour}</span>
                     <span className="sidebar-chevron" aria-hidden="true">›</span>
                   </button>
                 </nav>
 
                 <div className="sidebar-settings">
-                  <span className="sidebar-settings-label">SETTINGS</span>
+                  <span className="sidebar-settings-label">{t.settingsUpper}</span>
 
                   <div className="sidebar-setting-row">
                     <div className="sidebar-setting-left">
@@ -415,7 +415,7 @@ function App() {
                           <path d="M2 12h20M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10Z" />
                         </svg>
                       </span>
-                      <span>Language</span>
+                      <span>{t.languageLabel}</span>
                     </div>
                     <div className="sidebar-lang-segmented" role="group" aria-label="Choose language">
                       {(
@@ -455,7 +455,7 @@ function App() {
                           <path d="M14 2v6h6M16 13H8M16 17H8M10 9H8" />
                         </svg>
                       </span>
-                      <span>Privacy &amp; Terms</span>
+                      <span>{t.privacyAndTerms}</span>
                     </div>
                     <span className="sidebar-chevron" aria-hidden="true">›</span>
                   </button>
@@ -482,9 +482,9 @@ function App() {
       {dueReminder && (
         <div className="reminder-alert-backdrop" role="alertdialog" aria-modal="true" aria-labelledby="due-reminder-title">
           <div className="reminder-alert-card">
-            <span className="reminder-alert-badge">Reminder</span>
-            <h2 id="due-reminder-title">{dueReminder.name}</h2>
-            <p>{dueReminder.time ? `${dueReminder.time} · ` : ''}{dueReminder.frequency}</p>
+            <span className="reminder-alert-badge">{t.reminderBadge}</span>
+            <h2 id="due-reminder-title">{translateData(t, dueReminder.name)}</h2>
+            <p>{dueReminder.time ? `${dueReminder.time} · ` : ''}{translateData(t, dueReminder.frequency)}</p>
             <div className="reminder-alert-actions" style={{ flexWrap: 'wrap' }}>
               <button
                 type="button"
@@ -650,7 +650,7 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
   voiceOverlayOpenRef.current = voiceOverlayOpen
   const isListening = voiceState === 'listening'
   const userName = session?.user.displayName?.trim() || session?.user.email?.split('@')[0] || session?.user.phoneNumber || 'Guest'
-  const timeGreeting = getTimeGreeting()
+  const timeGreeting = getTimeGreeting(t)
   const orbState: OrbVoiceState = speaking ? 'speaking' : voiceState
 
   const bubbleText =
@@ -736,12 +736,22 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
         rec.lang = `${locale}-IN`
         rec.interimResults = true
         rec.continuous = true
+        // Allow up to 3 recognition alternatives so that soft / quiet speech
+        // that scores lower confidence still reaches our matcher.
+        ;(rec as unknown as { maxAlternatives?: number }).maxAlternatives = 3
         rec.onresult = (ev) => {
-          let latest = ''
-          for (let i = Math.max(0, ev.results.length - 3); i < ev.results.length; i++) {
-            latest += ' ' + (ev.results[i][0]?.transcript ?? '')
+          // Scan ALL results (not just last-3) so we never miss the wake word
+          // when the browser batches results on session resume.
+          let combined = ''
+          for (let i = 0; i < ev.results.length; i++) {
+            const result = ev.results[i]
+            // Check all alternatives for this result segment
+            const altCount = (result as unknown as { length: number }).length ?? 1
+            for (let a = 0; a < altCount; a++) {
+              combined += ' ' + ((result as unknown as ArrayLike<{ transcript: string }>)[a]?.transcript ?? '')
+            }
           }
-          if (matchesWakeWord(latest)) {
+          if (matchesWakeWord(combined)) {
             try { rec.stop() } catch { /* ignore */ }
             wakeRec = null
             if (!audioRef.current) audioRef.current = new Audio()
@@ -750,11 +760,13 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
           }
         }
         rec.onerror = () => { }
-          ; (rec as unknown as { onend?: (() => void) | null }).onend = () => {
-            if (!cancelled) {
-              window.setTimeout(beginWake, 600)
-            }
+        ;(rec as unknown as { onend?: (() => void) | null }).onend = () => {
+          if (!cancelled) {
+            // Reduced from 600 ms → 100 ms to minimize the deaf window
+            // between recognition sessions.
+            window.setTimeout(beginWake, 100)
           }
+        }
         rec.start()
         wakeRec = rec
       } catch {
@@ -814,7 +826,16 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
         nextShortLocale === 'hi' || nextShortLocale === 'mr' || nextShortLocale === 'kn' || nextShortLocale === 'en'
           ? nextShortLocale
           : locale
-      if (activeLocale !== locale) setLocale(activeLocale)
+      if (activeLocale !== locale) {
+        setLocale(activeLocale)
+        const localeNameMap: Record<Locale, string> = {
+          en: 'English',
+          hi: 'Hindi',
+          mr: 'Marathi',
+          kn: 'Kannada',
+        }
+        useProfileStore.getState().updatePersonal({ preferredLanguage: localeNameMap[activeLocale] })
+      }
       const userText = (data.transcript || input.transcript || '').trim()
       const nowIso = new Date().toISOString()
       setHeardTranscript(userText)
@@ -1071,8 +1092,8 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
       }
       pendingActionRef.current = null
       setConfirmationToken(null)
-      setResponseText('Saved! I have noted that for you.')
-      setLiveMessage('Action confirmed and saved')
+      setResponseText(t.savedNoted)
+      setLiveMessage(t.savedNoted)
       setVoiceState('idle')
       setVoiceOverlayOpen(false)
     } catch (error) {
@@ -1107,7 +1128,7 @@ function HomeView({ t, locale, setLiveMessage, navigate }: { t: Record<string, s
         <div className="confirmation-icon"><Icon name="heart" size={20} /></div>
         <div>
           <h2 id="confirmation-title">{responseText}</h2>
-          <p>{heardTranscript ? `You said: “${heardTranscript}”` : 'Please confirm before Swayam saves this.'}</p>
+          <p>{heardTranscript ? `${t.youSaidPrefix} “${heardTranscript}”` : t.confirmSavePrompt}</p>
           <div className="button-row">
             <button className="button button-primary" onClick={() => void handleConfirmAction()}>{t.yes}</button>
             <button className="button button-secondary" onClick={() => void startListening()}>{t.change}</button>

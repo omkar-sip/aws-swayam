@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { signOutOfSwayam } from '../lib/auth'
 import { firebaseServices } from '../lib/firebaseClient'
-import type { Locale } from '../lib/i18n'
+import { getMessages, translateData, type Locale } from '../lib/i18n'
 import {
   listConversations,
   listScanHistory,
@@ -49,6 +49,11 @@ const localeToLanguageName: Record<Locale, string> = {
 
 const availableLanguages = ['Kannada', 'English', 'Hindi', 'Marathi']
 
+function useT() {
+  const locale = useAppStore((s) => s.locale)
+  return getMessages(locale)
+}
+
 /* ── Shared tiny icon helper ── */
 function PIcon({ children, size = 22 }: { children: React.ReactNode; size?: number }) {
   return (
@@ -93,7 +98,7 @@ export default function ProfilePage({ t, setLocale }: { t: Record<string, string
     return (
       <section className="view profile-page" aria-labelledby="profile-section-title">
         <button type="button" className="pp-back" onClick={() => setSection('main')}>
-          <BackArrow /> <span>Back</span>
+          <BackArrow /> <span>{t.back}</span>
         </button>
         {section === 'personal' && <PersonalSection setLocale={setLocale} />}
         {section === 'routine' && <RoutineSection />}
@@ -125,28 +130,28 @@ function MainProfile({ t, setSection }: { t: Record<string, string>; setSection:
       <h1 id="profile-title" className="sr-only">{t.profileTitle}</h1>
 
       {/* Overview cards */}
-      <div className="pp-section-label">Your overview</div>
+      <div className="pp-section-label">{t.yourOverview}</div>
       <div className="pp-overview-grid">
         <button type="button" className="pp-overview-card pp-overview-wellbeing" onClick={() => setSection('wellbeing')}>
           <span className="pp-overview-icon">{Icons.mood}</span>
-          <strong>Well-being</strong>
-          <small>{wellbeing.weekMood}</small>
+          <strong>{t.wellBeing}</strong>
+          <small>{translateData(t, wellbeing.weekMood)}</small>
         </button>
         <button type="button" className="pp-overview-card pp-overview-reminders" onClick={() => setSection('reminders')}>
           <span className="pp-overview-icon">{Icons.reminder}</span>
-          <strong>My reminders</strong>
-          <small>Manage daily routine</small>
+          <strong>{t.reminders}</strong>
+          <small>{t.manageDailyRoutine}</small>
         </button>
       </div>
 
       {/* Core daily use features */}
-      <div className="pp-section-label">Daily care</div>
+      <div className="pp-section-label">{t.dailyCare}</div>
       <div className="pp-menu">
-        <MenuRow icon={Icons.routine} label="My daily routine" detail="Schedule, wake/sleep times" onClick={() => setSection('routine')} />
-        <MenuRow icon={Icons.ai} label="Voice & scan history" detail="Listen to past summaries & chats" onClick={() => setSection('history')} />
-        <MenuRow icon={Icons.activity} label="Activities & exercises" detail="Gentle movement routines" onClick={() => setSection('activities')} />
-        <MenuRow icon={Icons.guardian} label="My family & guardian" detail="Trusted connections" onClick={() => setSection('guardians')} />
-        <MenuRow icon={Icons.settings} label="Settings" detail="Details, privacy, accessibility & more" onClick={() => setSection('settings')} />
+        <MenuRow icon={Icons.routine} label={t.myDailyRoutine} detail={t.scheduleWakeSleep} onClick={() => setSection('routine')} />
+        <MenuRow icon={Icons.ai} label={t.voiceScanHistory} detail={t.listenPastSummaries} onClick={() => setSection('history')} />
+        <MenuRow icon={Icons.activity} label={t.activitiesAndExercises} detail={t.gentleMovementRoutines} onClick={() => setSection('activities')} />
+        <MenuRow icon={Icons.guardian} label={t.myFamilyGuardian} detail={t.trustedConnections} onClick={() => setSection('guardians')} />
+        <MenuRow icon={Icons.settings} label={t.settingsLabel} detail={t.settingsDetail} onClick={() => setSection('settings')} />
       </div>
     </section>
   )
@@ -170,6 +175,7 @@ function MenuRow({ icon, label, detail, badge, onClick }: { icon: React.ReactNod
    A. PERSONAL DETAILS
    ═══════════════════════════════════════════════════════════ */
 function PersonalSection({ embedded = false, setLocale }: { embedded?: boolean; setLocale: (l: Locale) => void }) {
+  const t = useT()
   const p = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [savedNote, setSavedNote] = useState('')
@@ -210,50 +216,50 @@ function PersonalSection({ embedded = false, setLocale }: { embedded?: boolean; 
     const mappedLocale = languageNameToLocale[preferredLanguage]
     if (mappedLocale) setLocale(mappedLocale)
     setEditing(false)
-    setSavedNote('Personal details saved.')
+    setSavedNote(t.personalDetailsSaved)
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">Personal details</h2>
-      <p className="pp-detail-desc">These details help your companion personalize conversations.</p>
+      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">{t.personalDetails}</h2>
+      <p className="pp-detail-desc">{t.personalDetailsDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {editing ? (
         <form className="pp-edit-form" onSubmit={handleSave}>
           <label className="pp-field">
-            <span>Full name</span>
+            <span>{t.fullNameLabel}</span>
             <input value={fullName} onChange={(e) => setFullName(e.target.value)} required />
           </label>
           <label className="pp-field">
-            <span>Preferred name (what Swayam calls you)</span>
+            <span>{t.preferredNameInputLabel}</span>
             <input value={preferredName} onChange={(e) => setPreferredName(e.target.value)} />
           </label>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Age</span>
-              <input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder="Optional" />
+              <span>{t.ageLabel}</span>
+              <input value={age} onChange={(e) => setAge(e.target.value)} inputMode="numeric" placeholder={t.optional} />
             </label>
             <label className="pp-field">
-              <span>Gender</span>
+              <span>{t.genderLabel}</span>
               <select value={gender} onChange={(e) => setGender(e.target.value)}>
-                <option value="">Prefer not to say</option>
-                <option value="Male">Male</option>
-                <option value="Female">Female</option>
-                <option value="Other">Other</option>
+                <option value="">{t.preferNotToSay}</option>
+                <option value="Male">{t.male}</option>
+                <option value="Female">{t.female}</option>
+                <option value="Other">{t.otherGender}</option>
               </select>
             </label>
           </div>
           <label className="pp-field">
-            <span>Preferred language</span>
+            <span>{t.preferredLanguageLabel}</span>
             <select value={preferredLanguage} onChange={(e) => setPreferredLanguage(e.target.value)}>
               {availableLanguages.map((lang) => (
-                <option value={lang} key={lang}>{lang}</option>
+                <option value={lang} key={lang}>{translateData(t, lang)}</option>
               ))}
             </select>
           </label>
           <div className="pp-field">
-            <span>Secondary languages</span>
+            <span>{t.secondaryLanguagesLabel}</span>
             <div className="pp-chip-group">
               {availableLanguages
                 .filter((lang) => lang !== preferredLanguage)
@@ -267,29 +273,29 @@ function PersonalSection({ embedded = false, setLocale }: { embedded?: boolean; 
                       aria-pressed={selected}
                       onClick={() => toggleSecondary(lang)}
                     >
-                      {lang}
+                      {translateData(t, lang)}
                     </button>
                   )
                 })}
             </div>
           </div>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save changes</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.saveChanges}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
         <>
           <div className="pp-info-grid">
-            <InfoRow label="Full name" value={p.fullName} />
-            <InfoRow label="Preferred name" value={p.preferredName} hint="What the AI calls you" />
-            <InfoRow label="Age" value={p.age || 'Not set'} />
-            <InfoRow label="Gender" value={p.gender || 'Not set'} />
-            <InfoRow label="Preferred language" value={p.preferredLanguage} />
-            <InfoRow label="Secondary languages" value={p.secondaryLanguages.join(', ') || 'None'} />
-            <InfoRow label="Profile created" value={p.profileCreatedOn} />
+            <InfoRow label={t.fullNameLabel} value={p.fullName} />
+            <InfoRow label={t.preferredNameLabel} value={p.preferredName} hint={t.preferredNameHint} />
+            <InfoRow label={t.ageLabel} value={p.age || t.notSet} />
+            <InfoRow label={t.genderLabel} value={p.gender ? translateData(t, p.gender) : t.notSet} />
+            <InfoRow label={t.preferredLanguageLabel} value={translateData(t, p.preferredLanguage)} />
+            <InfoRow label={t.secondaryLanguagesLabel} value={p.secondaryLanguages.map((l) => translateData(t, l)).join(', ') || t.none} />
+            <InfoRow label={t.profileCreatedLabel} value={p.profileCreatedOn} />
           </div>
-          <button type="button" className="pp-action-btn" onClick={openEdit}>Edit personal details</button>
+          <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editPersonalDetails}</button>
         </>
       )}
     </div>
@@ -310,6 +316,7 @@ function InfoRow({ label, value, hint }: { label: string; value: string; hint?: 
    B. DAILY ROUTINE
    ═══════════════════════════════════════════════════════════ */
 function RoutineSection() {
+  const t = useT()
   const { routine, remindersPaused, updateRoutine, resetRoutine, toggleAllRemindersPaused } = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState<RoutineEntry[]>(routine)
@@ -342,19 +349,19 @@ function RoutineSection() {
     event.preventDefault()
     updateRoutine(draft.filter((item) => item.label.trim() && item.time.trim()))
     setEditing(false)
-    setSavedNote('Daily routine updated.')
+    setSavedNote(t.routineUpdated)
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 id="profile-section-title" className="pp-detail-title">My Daily Routine</h2>
-      <p className="pp-detail-desc">Swayam uses this to schedule reminders and understand your lifestyle.</p>
+      <h2 id="profile-section-title" className="pp-detail-title">{t.myDailyRoutineTitle}</h2>
+      <p className="pp-detail-desc">{t.routineDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {remindersPaused && (
         <div className="pp-privacy-notice" role="status">
           <span className="pp-privacy-icon">{Icons.reminder}</span>
-          All routine reminders are currently paused.
+          {t.routinePausedNotice}
         </div>
       )}
 
@@ -363,11 +370,11 @@ function RoutineSection() {
           {draft.map((item, index) => (
             <div className="pp-field-row pp-routine-edit-row" key={`${item.label}-${index}`}>
               <label className="pp-field">
-                <span>Activity</span>
+                <span>{t.activityLabel}</span>
                 <input value={item.label} onChange={(e) => updateDraftItem(index, 'label', e.target.value)} required />
               </label>
               <label className="pp-field">
-                <span>Time</span>
+                <span>{t.timeLabel}</span>
                 <input value={item.time} onChange={(e) => updateDraftItem(index, 'time', e.target.value)} required />
               </label>
               {draft.length > 1 && (
@@ -379,17 +386,17 @@ function RoutineSection() {
           ))}
 
           <div className="pp-subform">
-            <strong>Add routine time</strong>
+            <strong>{t.addRoutineTime}</strong>
             <div className="pp-field-row">
-              <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. Lunch" aria-label="New routine activity" />
-              <input value={newTime} onChange={(e) => setNewTime(e.target.value)} placeholder="e.g. 1:00 PM" aria-label="New routine time" />
-              <button type="button" className="pp-action-btn pp-action-secondary" onClick={addRoutineSlot}>Add</button>
+              <input value={newLabel} onChange={(e) => setNewLabel(e.target.value)} placeholder="e.g. Lunch" aria-label={t.activityLabel} />
+              <input value={newTime} onChange={(e) => setNewTime(e.target.value)} placeholder="e.g. 1:00 PM" aria-label={t.timeLabel} />
+              <button type="button" className="pp-action-btn pp-action-secondary" onClick={addRoutineSlot}>{t.addBtn}</button>
             </div>
           </div>
 
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save routine</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.saveRoutine}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
@@ -397,24 +404,24 @@ function RoutineSection() {
           <div className="pp-routine-grid">
             {routine.map((r) => (
               <div className="pp-routine-card" key={r.label}>
-                <span className="pp-routine-label">{r.label}</span>
+                <span className="pp-routine-label">{translateData(t, r.label)}</span>
                 <strong className="pp-routine-time">{r.time}</strong>
               </div>
             ))}
           </div>
           <div className="pp-action-row">
-            <button type="button" className="pp-action-btn" onClick={openEdit}>Edit routine</button>
+            <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editRoutine}</button>
             <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => {
               toggleAllRemindersPaused()
-              setSavedNote(remindersPaused ? 'Reminders resumed.' : 'Reminders paused.')
+              setSavedNote(remindersPaused ? t.remindersResumed : t.remindersPaused)
             }}>
-              {remindersPaused ? 'Resume reminders' : 'Pause reminders'}
+              {remindersPaused ? t.resumeReminders : t.pauseReminders}
             </button>
             <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => {
               resetRoutine()
-              setSavedNote('Routine reset to default schedule.')
+              setSavedNote(t.routineResetMsg)
             }}>
-              Reset schedule
+              {t.resetSchedule}
             </button>
           </div>
         </>
@@ -427,6 +434,7 @@ function RoutineSection() {
    C. REMINDERS & MEDICATIONS
    ═══════════════════════════════════════════════════════════ */
 function RemindersSection() {
+  const t = useT()
   const { reminders, addReminder, updateReminder, toggleReminder, removeReminder, respondToReminder } = useProfileStore()
   const session = useAuthStore((state) => state.session)
   const [adding, setAdding] = useState(false)
@@ -502,7 +510,7 @@ function RemindersSection() {
         }).catch(() => {})
       }
       setEditingId(null)
-      setSavedNote('Reminder updated.')
+      setSavedNote(t.reminderUpdated)
     } else {
       addReminder({
         name: cleanName,
@@ -523,7 +531,7 @@ function RemindersSection() {
         }).catch(() => {})
       }
       setAdding(false)
-      setSavedNote('Reminder added.')
+      setSavedNote(t.reminderAdded)
     }
   }
 
@@ -550,8 +558,8 @@ function RemindersSection() {
 
   return (
     <div className="pp-detail-section">
-      <h2 id="profile-section-title" className="pp-detail-title">My Reminders</h2>
-      <p className="pp-detail-desc">Tap a reminder status to pause or activate it, or record your response anytime.</p>
+      <h2 id="profile-section-title" className="pp-detail-title">{t.myRemindersTitle}</h2>
+      <p className="pp-detail-desc">{t.remindersDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       <div className="pp-reminder-list">
@@ -559,10 +567,10 @@ function RemindersSection() {
           <div className="pp-reminder-item" key={r.id} style={{ flexWrap: 'wrap', gap: '10px' }}>
             <span className="pp-reminder-icon">{categoryIcon[r.category] ?? Icons.reminder}</span>
             <div className="pp-reminder-body">
-              <strong>{r.name}</strong>
+              <strong>{translateData(t, r.name)}</strong>
               <small>
-                {REMINDER_CATEGORY_LABELS[r.category] ?? 'Other'}
-                {r.time ? ` · ${r.time}` : ''} · {r.frequency}
+                {REMINDER_CATEGORY_LABELS[r.category] ?? t.catOther}
+                {r.time ? ` · ${r.time}` : ''} · {translateData(t, r.frequency)}
                 {r.lastResponse && r.lastResponse !== 'pending' ? ` · ${r.lastResponse.replace('_', ' ')}` : ''}
               </small>
             </div>
@@ -573,14 +581,14 @@ function RemindersSection() {
                 aria-pressed={r.active}
                 onClick={() => toggleReminder(r.id)}
               >
-                {r.active ? 'Active' : 'Paused'}
+                {r.active ? t.activeLabel : t.pausedLabel}
               </button>
               <button
                 type="button"
                 className="pp-icon-action"
                 onClick={() => startEdit(r)}
                 aria-label={`Edit ${r.name}`}
-                title="Edit reminder"
+                title={t.editReminderTitle}
               >
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M12 20h9" />
@@ -589,9 +597,9 @@ function RemindersSection() {
               </button>
               <button type="button" className="pp-text-action pp-text-danger" onClick={() => {
                 removeReminder(r.id)
-                setSavedNote(`${r.name} removed.`)
+                setSavedNote(`${r.name} ${t.removedSuffix}`)
               }}>
-                Remove
+                {t.removeBtn}
               </button>
             </div>
             {r.active && (
@@ -611,7 +619,7 @@ function RemindersSection() {
         ))}
       </div>
 
-      <button type="button" className="pp-action-btn" onClick={startAdd}>Add reminder</button>
+      <button type="button" className="pp-action-btn" onClick={startAdd}>{t.addReminderBtn}</button>
 
       {(adding || editingId) && (
         <div
@@ -628,7 +636,7 @@ function RemindersSection() {
         >
           <form className="pp-modal-card pp-edit-form" onSubmit={handleSubmit}>
             <div className="pp-modal-header">
-              <strong id="pp-reminder-modal-title">{editingId ? 'Edit reminder' : 'New reminder'}</strong>
+              <strong id="pp-reminder-modal-title">{editingId ? t.editReminderTitle : t.newReminderTitle}</strong>
               <button
                 type="button"
                 className="pp-modal-close"
@@ -639,21 +647,21 @@ function RemindersSection() {
               </button>
             </div>
             <label className="pp-field">
-              <span>Reminder name</span>
+              <span>{t.reminderNameLabel}</span>
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Evening medicine" required />
             </label>
             <div className="pp-field-row">
               <label className="pp-field">
-                <span>Time</span>
+                <span>{t.timeLabel}</span>
                 <input value={time} onChange={(e) => setTime(e.target.value)} placeholder="e.g. 8:00 PM" />
               </label>
               <label className="pp-field">
-                <span>Frequency</span>
+                <span>{t.frequencyLabel}</span>
                 <input value={frequency} onChange={(e) => setFrequency(e.target.value)} placeholder="e.g. Daily" required />
               </label>
             </div>
             <label className="pp-field">
-              <span>Category</span>
+              <span>{t.categoryLabel}</span>
               <select value={category} onChange={(e) => setCategory(e.target.value as Reminder['category'])}>
                 {REMINDER_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>{REMINDER_CATEGORY_LABELS[cat]}</option>
@@ -671,9 +679,9 @@ function RemindersSection() {
               </label>
             )}
             <div className="pp-action-row">
-              <button type="submit" className="pp-action-btn">{editingId ? 'Save reminder' : 'Add reminder'}</button>
+              <button type="submit" className="pp-action-btn">{editingId ? t.saveReminderBtn : t.addReminderBtn}</button>
               <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => { setAdding(false); setEditingId(null) }}>
-                Cancel
+                {t.cancel}
               </button>
             </div>
           </form>
@@ -687,6 +695,7 @@ function RemindersSection() {
    D. WELL-BEING PREFERENCES
    ═══════════════════════════════════════════════════════════ */
 function WellbeingPrefsSection() {
+  const t = useT()
   const p = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [showReport, setShowReport] = useState(false)
@@ -726,81 +735,81 @@ function WellbeingPrefsSection() {
       personalNotes: personalNotes.trim(),
     })
     setEditing(false)
-    setSavedNote('Well-being preferences saved.')
+    setSavedNote(t.wellbeingSaved)
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 id="profile-section-title" className="pp-detail-title">Well-being preferences</h2>
-      <p className="pp-detail-desc">Help Swayam understand how you prefer to be supported.</p>
+      <h2 id="profile-section-title" className="pp-detail-title">{t.wellbeingTitle}</h2>
+      <p className="pp-detail-desc">{t.wellbeingDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {editing ? (
         <form className="pp-edit-form" onSubmit={handleSave}>
           <label className="pp-field">
-            <span>Conversation style</span>
+            <span>{t.conversationStyle}</span>
             <input value={conversationStyle} onChange={(e) => setConversationStyle(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>Emotional check-in frequency</span>
+            <span>{t.emotionalCheckinFreq}</span>
             <select value={emotionalCheckinFreq} onChange={(e) => setEmotionalCheckinFreq(e.target.value)}>
-              <option value="Once in the morning">Once in the morning</option>
-              <option value="Once in the morning, once in evening">Once in the morning, once in evening</option>
-              <option value="Only when I ask">Only when I ask</option>
+              <option value="Once in the morning">{t.dataCheckinMorning}</option>
+              <option value="Once in the morning, once in evening">{t.dataCheckinMorningEvening}</option>
+              <option value="Only when I ask">{t.dataCheckinOnlyAsk}</option>
             </select>
           </label>
           <label className="pp-field">
-            <span>Topics you enjoy (comma separated)</span>
+            <span>{t.topicsEnjoyed}</span>
             <input value={topicsText} onChange={(e) => setTopicsText(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>Activities you enjoy (comma separated)</span>
+            <span>{t.activitiesEnjoyed}</span>
             <input value={activitiesText} onChange={(e) => setActivitiesText(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>Social preferences</span>
+            <span>{t.socialPrefs}</span>
             <input value={socialPref} onChange={(e) => setSocialPref(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>Comfort preferences</span>
+            <span>{t.comfortPrefs}</span>
             <input value={comfortPref} onChange={(e) => setComfortPref(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>AI personality</span>
+            <span>{t.aiPersonality}</span>
             <input value={aiPersonality} onChange={(e) => setAiPersonality(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>Personal notes</span>
+            <span>{t.personalNotes}</span>
             <textarea rows={3} value={personalNotes} onChange={(e) => setPersonalNotes(e.target.value)} />
           </label>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save preferences</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.savePrefs}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
         <>
           <div className="pp-info-grid">
-            <InfoRow label="Conversation style" value={p.conversationStyle} />
-            <InfoRow label="Emotional check-in frequency" value={p.emotionalCheckinFreq} />
-            <InfoRow label="Topics you enjoy" value={p.topicsEnjoyed.join(', ') || 'Not set'} />
-            <InfoRow label="Activities you enjoy" value={p.activitiesEnjoyed.join(', ') || 'Not set'} />
-            <InfoRow label="Social preferences" value={p.socialPref || 'Not set'} />
-            <InfoRow label="Comfort preferences" value={p.comfortPref || 'Not set'} />
-            <InfoRow label="AI personality" value={p.aiPersonality} />
-            <InfoRow label="Personal notes" value={p.personalNotes || 'Not set'} />
+            <InfoRow label={t.conversationStyle} value={translateData(t, p.conversationStyle)} />
+            <InfoRow label={t.emotionalCheckinFreq} value={translateData(t, p.emotionalCheckinFreq)} />
+            <InfoRow label={t.topicsEnjoyed} value={p.topicsEnjoyed.join(', ') || t.notSet} />
+            <InfoRow label={t.activitiesEnjoyed} value={p.activitiesEnjoyed.join(', ') || t.notSet} />
+            <InfoRow label={t.socialPrefs} value={p.socialPref ? translateData(t, p.socialPref) : t.notSet} />
+            <InfoRow label={t.comfortPrefs} value={p.comfortPref ? translateData(t, p.comfortPref) : t.notSet} />
+            <InfoRow label={t.aiPersonality} value={translateData(t, p.aiPersonality)} />
+            <InfoRow label={t.personalNotes} value={p.personalNotes ? translateData(t, p.personalNotes) : t.notSet} />
           </div>
 
-          <div className="pp-section-label" style={{ marginTop: 28 }}>My well-being this week</div>
+          <div className="pp-section-label" style={{ marginTop: 28 }}>{t.wellbeingThisWeek}</div>
           <div className="pp-wb-overview-card">
             <div className="pp-wb-mood-row">
-              <span>This week</span>
-              <strong className="pp-wb-mood-value">{p.wellbeing.weekMood}</strong>
+              <span>{t.thisWeek}</span>
+              <strong className="pp-wb-mood-value">{translateData(t, p.wellbeing.weekMood)}</strong>
             </div>
             <div className="pp-wb-stats-row">
-              <div><strong>{p.wellbeing.moodTrendDays}</strong><small>Day mood trend</small></div>
-              <div><strong>{p.wellbeing.dailyCheckins}</strong><small>Daily check-ins</small></div>
-              <div><strong>{p.wellbeing.remindersAcknowledged}</strong><small>Reminders done</small></div>
+              <div><strong>{p.wellbeing.moodTrendDays}</strong><small>{t.dayMoodTrend}</small></div>
+              <div><strong>{p.wellbeing.dailyCheckins}</strong><small>{t.dailyCheckins}</small></div>
+              <div><strong>{p.wellbeing.remindersAcknowledged}</strong><small>{t.remindersDone}</small></div>
             </div>
             <button
               type="button"
@@ -809,16 +818,16 @@ function WellbeingPrefsSection() {
               aria-expanded={showReport}
               onClick={() => setShowReport((open) => !open)}
             >
-              {showReport ? 'Hide weekly report' : 'View weekly report →'}
+              {showReport ? t.hideWeeklyReport : t.viewWeeklyReport}
             </button>
             {showReport && (
               <div className="pp-report-box">
-                <p><strong>Your activity this week:</strong> You checked in {p.wellbeing.dailyCheckins} times and acknowledged {p.wellbeing.remindersAcknowledged} reminders at your own pace.</p>
-                <p><strong>Routine consistency:</strong> Morning and evening check-ins stayed calm and regular across {p.wellbeing.moodTrendDays} days.</p>
+                <p><strong>{t.thisWeek}:</strong> {p.wellbeing.dailyCheckins} {t.dailyCheckins} · {p.wellbeing.remindersAcknowledged} {t.remindersDone}.</p>
+                <p><strong>{t.dayMoodTrend}:</strong> {p.wellbeing.moodTrendDays}</p>
               </div>
             )}
           </div>
-          <button type="button" className="pp-action-btn" onClick={openEdit}>Edit preferences</button>
+          <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editPrefs}</button>
         </>
       )}
     </div>
@@ -829,6 +838,7 @@ function WellbeingPrefsSection() {
    E. HEALTH INFORMATION (OPTIONAL)
    ═══════════════════════════════════════════════════════════ */
 function HealthSection({ embedded = false }: { embedded?: boolean }) {
+  const t = useT()
   const p = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [savedNote, setSavedNote] = useState('')
@@ -868,66 +878,66 @@ function HealthSection({ embedded = false }: { embedded?: boolean }) {
       accessibilityNeeds: form.accessibilityNeeds.trim(),
     })
     setEditing(false)
-    setSavedNote('Health & care preferences saved.')
+    setSavedNote(t.healthSaved)
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">Health & care preferences</h2>
-      <p className="pp-detail-desc">Optional. Only information that helps with reminders or accessibility.</p>
+      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">{t.healthTitle}</h2>
+      <p className="pp-detail-desc">{t.healthDesc}</p>
       <div className="pp-privacy-notice">
         <span className="pp-privacy-icon">{Icons.privacy}</span>
-        Sensitive health details are not automatically shared with guardians.
+        {t.healthPrivacyNotice}
       </div>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {editing ? (
         <form className="pp-edit-form" onSubmit={handleSave}>
           <label className="pp-field">
-            <span>Allergies</span>
-            <input value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} placeholder="Optional" />
+            <span>{t.camAllergiesLabel}</span>
+            <input value={form.allergies} onChange={(e) => setForm({ ...form, allergies: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Health conditions</span>
-            <input value={form.healthConditions} onChange={(e) => setForm({ ...form, healthConditions: e.target.value })} placeholder="Optional" />
+            <span>{t.healthConditionsLabel}</span>
+            <input value={form.healthConditions} onChange={(e) => setForm({ ...form, healthConditions: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Mobility considerations</span>
-            <input value={form.mobility} onChange={(e) => setForm({ ...form, mobility: e.target.value })} placeholder="e.g. Prefers seated stretches" />
+            <span>{t.mobilityLabel}</span>
+            <input value={form.mobility} onChange={(e) => setForm({ ...form, mobility: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Dietary preferences</span>
-            <input value={form.dietaryPrefs} onChange={(e) => setForm({ ...form, dietaryPrefs: e.target.value })} placeholder="e.g. Low salt, vegetarian" />
+            <span>{t.dietaryPrefsLabel}</span>
+            <input value={form.dietaryPrefs} onChange={(e) => setForm({ ...form, dietaryPrefs: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Doctor / clinic contact</span>
-            <input value={form.doctorContact} onChange={(e) => setForm({ ...form, doctorContact: e.target.value })} placeholder="Optional" />
+            <span>{t.doctorContactLabel}</span>
+            <input value={form.doctorContact} onChange={(e) => setForm({ ...form, doctorContact: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Emergency contact</span>
-            <input value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} placeholder="Optional" />
+            <span>{t.emergencyContactLabel}</span>
+            <input value={form.emergencyContact} onChange={(e) => setForm({ ...form, emergencyContact: e.target.value })} placeholder={t.optional} />
           </label>
           <label className="pp-field">
-            <span>Accessibility needs</span>
-            <input value={form.accessibilityNeeds} onChange={(e) => setForm({ ...form, accessibilityNeeds: e.target.value })} placeholder="e.g. Large text, slower speech" />
+            <span>{t.accessibilityNeedsLabel}</span>
+            <input value={form.accessibilityNeeds} onChange={(e) => setForm({ ...form, accessibilityNeeds: e.target.value })} placeholder={t.optional} />
           </label>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save health info</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.saveHealthInfo}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
         <>
           <div className="pp-info-grid">
-            <InfoRow label="Allergies" value={p.allergies || 'Not set'} />
-            <InfoRow label="Health conditions" value={p.healthConditions || 'Not set'} />
-            <InfoRow label="Mobility considerations" value={p.mobility || 'Not set'} />
-            <InfoRow label="Dietary preferences" value={p.dietaryPrefs || 'Not set'} />
-            <InfoRow label="Doctor / clinic contact" value={p.doctorContact || 'Not set'} />
-            <InfoRow label="Emergency contact" value={p.emergencyContact || 'Not set'} />
-            <InfoRow label="Accessibility needs" value={p.accessibilityNeeds || 'Not set'} />
+            <InfoRow label={t.camAllergiesLabel} value={p.allergies || t.notSet} />
+            <InfoRow label={t.healthConditionsLabel} value={p.healthConditions || t.notSet} />
+            <InfoRow label={t.mobilityLabel} value={p.mobility || t.notSet} />
+            <InfoRow label={t.dietaryPrefsLabel} value={p.dietaryPrefs || t.notSet} />
+            <InfoRow label={t.doctorContactLabel} value={p.doctorContact || t.notSet} />
+            <InfoRow label={t.emergencyContactLabel} value={p.emergencyContact || t.notSet} />
+            <InfoRow label={t.accessibilityNeedsLabel} value={p.accessibilityNeeds || t.notSet} />
           </div>
-          <button type="button" className="pp-action-btn" onClick={openEdit}>Edit health info</button>
+          <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editHealthInfo}</button>
         </>
       )}
     </div>
@@ -938,6 +948,7 @@ function HealthSection({ embedded = false }: { embedded?: boolean }) {
    F. FAMILY & GUARDIANS
    ═══════════════════════════════════════════════════════════ */
 function GuardiansSection() {
+  const t = useT()
   const { guardians, addGuardian, toggleGuardianConnection, setPrimaryGuardian, removeGuardian } = useProfileStore()
   const [adding, setAdding] = useState(false)
   const [name, setName] = useState('')
@@ -959,13 +970,13 @@ function GuardiansSection() {
     setRelationship('')
     setRole('family')
     setAdding(false)
-    setSavedNote('Trusted person added.')
+    setSavedNote(t.trustedPersonAdded)
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 id="profile-section-title" className="pp-detail-title">My Trusted People</h2>
-      <p className="pp-detail-desc">People connected to your companion and what they can access.</p>
+      <h2 id="profile-section-title" className="pp-detail-title">{t.trustedPeopleTitle}</h2>
+      <p className="pp-detail-desc">{t.trustedPeopleDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       <div className="pp-guardian-list">
@@ -978,8 +989,8 @@ function GuardiansSection() {
               }
             </div>
             <div className="pp-guardian-info">
-              <strong>{g.name} — {g.relationship}</strong>
-              <small>{g.role === 'primary' ? 'Primary guardian' : 'Family contact'}</small>
+              <strong>{g.name} — {translateData(t, g.relationship)}</strong>
+              <small>{g.role === 'primary' ? t.primaryGuardian : t.familyContact}</small>
               <div className="pp-guardian-actions">
                 <button
                   type="button"
@@ -987,33 +998,33 @@ function GuardiansSection() {
                   aria-pressed={g.connected}
                   onClick={() => toggleGuardianConnection(g.id)}
                 >
-                  {g.connected ? 'Connected' : 'Paused'}
+                  {g.connected ? t.connectedLabel : t.pausedLabel}
                 </button>
                 {g.role !== 'primary' && (
                   <button type="button" className="pp-text-action" onClick={() => {
                     setPrimaryGuardian(g.id)
-                    setSavedNote(`${g.name} set as primary guardian.`)
+                    setSavedNote(`${g.name} — ${t.primaryGuardian}`)
                   }}>
-                    Make primary
+                    {t.makePrimary}
                   </button>
                 )}
                 <button type="button" className="pp-text-action pp-text-danger" onClick={() => setConfirmRemoveId(g.id)}>
-                  Remove
+                  {t.removeBtn}
                 </button>
               </div>
               {confirmRemoveId === g.id && (
                 <div className="pp-confirm-box">
-                  <span>Remove {g.name} from trusted people?</span>
+                  <span>{g.name}?</span>
                   <div className="pp-action-row">
                     <button type="button" className="pp-action-btn pp-action-danger" onClick={() => {
                       removeGuardian(g.id)
                       setConfirmRemoveId(null)
-                      setSavedNote(`${g.name} removed.`)
+                      setSavedNote(`${g.name} ${t.removedSuffix}`)
                     }}>
-                      Confirm remove
+                      {t.confirmRemoveBtn}
                     </button>
                     <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setConfirmRemoveId(null)}>
-                      Cancel
+                      {t.cancel}
                     </button>
                   </div>
                 </div>
@@ -1026,52 +1037,52 @@ function GuardiansSection() {
       {/* What guardian can / cannot see */}
       <div className="pp-access-cards">
         <div className="pp-access-card pp-access-allowed">
-          <strong>Guardian can see</strong>
+          <strong>{t.guardianCanSee}</strong>
           <ul>
-            <li>Weekly well-being summaries</li>
-            <li>Mood trends</li>
-            <li>Reminder completion</li>
-            <li>Sleep check-ins</li>
+            <li>{t.canSee1}</li>
+            <li>{t.canSee2}</li>
+            <li>{t.canSee3}</li>
+            <li>{t.canSee4}</li>
           </ul>
         </div>
         <div className="pp-access-card pp-access-denied">
-          <strong>Guardian cannot see</strong>
+          <strong>{t.guardianCannotSee}</strong>
           <ul>
-            <li>Private conversations</li>
-            <li>Raw voice recordings</li>
-            <li>Unshared emotional discussions</li>
-            <li>Restricted personal information</li>
+            <li>{t.cannotSee1}</li>
+            <li>{t.cannotSee2}</li>
+            <li>{t.cannotSee3}</li>
+            <li>{t.cannotSee4}</li>
           </ul>
         </div>
       </div>
 
       {adding ? (
         <form className="pp-edit-form" onSubmit={handleAdd}>
-          <strong>Add trusted person</strong>
+          <strong>{t.addTrustedPerson}</strong>
           <label className="pp-field">
-            <span>Name</span>
+            <span>{t.nameLabel}</span>
             <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Meera" required />
           </label>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Relationship</span>
+              <span>{t.relationshipLabel}</span>
               <input value={relationship} onChange={(e) => setRelationship(e.target.value)} placeholder="e.g. Niece" required />
             </label>
             <label className="pp-field">
-              <span>Role</span>
+              <span>{t.roleLabel}</span>
               <select value={role} onChange={(e) => setRole(e.target.value as 'primary' | 'family')}>
-                <option value="family">Family contact</option>
-                <option value="primary">Primary guardian</option>
+                <option value="family">{t.familyContact}</option>
+                <option value="primary">{t.primaryGuardian}</option>
               </select>
             </label>
           </div>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save trusted person</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setAdding(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.saveTrustedPerson}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setAdding(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
-        <button type="button" className="pp-action-btn" onClick={() => { setSavedNote(''); setAdding(true) }}>Add guardian</button>
+        <button type="button" className="pp-action-btn" onClick={() => { setSavedNote(''); setAdding(true) }}>{t.addGuardianBtn}</button>
       )}
 
       <TelegramGuardianCard />
@@ -1084,6 +1095,7 @@ function GuardiansSection() {
    G. AI COMPANION PREFERENCES
    ═══════════════════════════════════════════════════════════ */
 function AIPrefsSection({ embedded = false }: { embedded?: boolean }) {
+  const t = useT()
   const p = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [savedNote, setSavedNote] = useState('')
@@ -1119,79 +1131,81 @@ function AIPrefsSection({ embedded = false }: { embedded?: boolean }) {
       interactionMode,
     })
     setEditing(false)
-    setSavedNote('AI companion preferences saved.')
+    setSavedNote(t.aiPrefsSaved)
   }
+
+  const toneLabel = p.reminderTone === 'gentle' ? t.gentle : p.reminderTone === 'cheerful' ? t.cheerful : t.calm
 
   return (
     <div className="pp-detail-section">
-      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">AI companion preferences</h2>
-      <p className="pp-detail-desc">Help Swayam communicate the way you like.</p>
+      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">{t.aiPrefsTitle}</h2>
+      <p className="pp-detail-desc">{t.aiPrefsDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {editing ? (
         <form className="pp-edit-form" onSubmit={handleSave}>
           <label className="pp-field">
-            <span>Conversation style</span>
+            <span>{t.conversationStyle}</span>
             <input value={conversationStyle} onChange={(e) => setConversationStyle(e.target.value)} />
           </label>
           <label className="pp-field">
-            <span>AI personality</span>
+            <span>{t.aiPersonality}</span>
             <input value={aiPersonality} onChange={(e) => setAiPersonality(e.target.value)} />
           </label>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Speech speed</span>
+              <span>{t.speechSpeed}</span>
               <select value={speechSpeed} onChange={(e) => setSpeechSpeed(e.target.value as SpeechSpeed)}>
-                <option value="slow">Slow</option>
-                <option value="normal">Normal</option>
+                <option value="slow">{t.slow}</option>
+                <option value="normal">{t.normal}</option>
               </select>
             </label>
             <label className="pp-field">
-              <span>Response style</span>
+              <span>{t.responseStyle}</span>
               <select value={responseStyle} onChange={(e) => setResponseStyle(e.target.value as ResponseStyle)}>
-                <option value="short">Short answers</option>
-                <option value="detailed">Detailed answers</option>
+                <option value="short">{t.shortAnswers}</option>
+                <option value="detailed">{t.detailedAnswers}</option>
               </select>
             </label>
           </div>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Reminder tone</span>
+              <span>{t.reminderTone}</span>
               <select value={reminderTone} onChange={(e) => setReminderTone(e.target.value as ReminderTone)}>
-                <option value="gentle">Gentle</option>
-                <option value="cheerful">Cheerful</option>
-                <option value="calm">Calm</option>
+                <option value="gentle">{t.gentle}</option>
+                <option value="cheerful">{t.cheerful}</option>
+                <option value="calm">{t.calm}</option>
               </select>
             </label>
             <label className="pp-field">
-              <span>Interaction mode</span>
+              <span>{t.interactionMode}</span>
               <select value={interactionMode} onChange={(e) => setInteractionMode(e.target.value as InteractionMode)}>
-                <option value="voice">Voice only</option>
-                <option value="voice-text">Voice + Text</option>
+                <option value="voice">{t.voiceOnly}</option>
+                <option value="voice-text">{t.voiceAndText}</option>
               </select>
             </label>
           </div>
           <label className="pp-check-row">
             <input type="checkbox" checked={repeatInstructions} onChange={(e) => setRepeatInstructions(e.target.checked)} />
-            <span>Repeat important instructions</span>
+            <span>{t.repeatInstructions}</span>
           </label>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save preferences</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.savePrefs}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
         <>
           <div className="pp-info-grid">
-            <InfoRow label="Conversation style" value={p.conversationStyle} />
-            <InfoRow label="AI personality" value={p.aiPersonality} />
-            <InfoRow label="Speech speed" value={p.speechSpeed === 'slow' ? 'Slow' : 'Normal'} />
-            <InfoRow label="Response style" value={p.responseStyle === 'short' ? 'Short answers' : 'Detailed answers'} />
-            <InfoRow label="Reminder tone" value={p.reminderTone.charAt(0).toUpperCase() + p.reminderTone.slice(1)} />
-            <InfoRow label="Repeat instructions" value={p.repeatInstructions ? 'Enabled' : 'Disabled'} />
-            <InfoRow label="Interaction mode" value={p.interactionMode === 'voice' ? 'Voice only' : 'Voice + Text'} />
+            <InfoRow label={t.conversationStyle} value={translateData(t, p.conversationStyle)} />
+            <InfoRow label={t.aiPersonality} value={translateData(t, p.aiPersonality)} />
+            <InfoRow label={t.speechSpeed} value={p.speechSpeed === 'slow' ? t.slow : t.normal} />
+            <InfoRow label={t.responseStyle} value={p.responseStyle === 'short' ? t.shortAnswers : t.detailedAnswers} />
+            <InfoRow label={t.reminderTone} value={toneLabel} />
+            <InfoRow label={t.repeatInstructions} value={p.repeatInstructions ? t.enabledLabel : t.disabledLabel} />
+            <InfoRow label={t.interactionMode} value={p.interactionMode === 'voice' ? t.voiceOnly : t.voiceAndText} />
           </div>
-          <button type="button" className="pp-action-btn" onClick={openEdit}>Edit preferences</button>
+          <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editPrefs}</button>
         </>
       )}
     </div>
@@ -1202,6 +1216,7 @@ function AIPrefsSection({ embedded = false }: { embedded?: boolean }) {
    H. PRIVACY & SHARING
    ═══════════════════════════════════════════════════════════ */
 function PrivacySection({ embedded = false }: { embedded?: boolean }) {
+  const t = useT()
   const { guardians, sharingPermissions, toggleSharingPermission, revokeAllGuardianSharing } = useProfileStore()
   const primary = guardians.find((g) => g.role === 'primary')
   const [confirmRevoke, setConfirmRevoke] = useState(false)
@@ -1209,14 +1224,14 @@ function PrivacySection({ embedded = false }: { embedded?: boolean }) {
 
   return (
     <div className="pp-detail-section">
-      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">Privacy & sharing</h2>
-      <p className="pp-detail-desc">Tap any category below to allow or stop sharing.</p>
+      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">{t.privacySharingTitle}</h2>
+      <p className="pp-detail-desc">{t.privacySharingDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       {primary && (
         <div className="pp-connected-guardian">
-          <span className="pp-cg-label">Connected guardian</span>
-          <strong>{primary.name} · {primary.relationship} ({primary.connected ? 'Connected' : 'Access revoked'})</strong>
+          <span className="pp-cg-label">{t.connectedGuardianLabel}</span>
+          <strong>{primary.name} · {translateData(t, primary.relationship)} ({primary.connected ? t.connectedLabel : t.accessRevoked})</strong>
         </div>
       )}
 
@@ -1229,12 +1244,12 @@ function PrivacySection({ embedded = false }: { embedded?: boolean }) {
             aria-pressed={sp.allowed}
             onClick={() => {
               toggleSharingPermission(sp.key)
-              setSavedNote(`${sp.label} updated.`)
+              setSavedNote(`${translateData(t, sp.label)} ✓`)
             }}
           >
-            <span className="pp-sharing-name">{sp.label}</span>
+            <span className="pp-sharing-name">{translateData(t, sp.label)}</span>
             <span className={`pp-sharing-badge ${sp.allowed ? 'allowed' : 'denied'}`}>
-              {sp.allowed ? 'Allowed' : 'Not shared'}
+              {sp.allowed ? t.allowedLabel : t.notSharedLabel}
             </span>
           </button>
         ))}
@@ -1242,7 +1257,7 @@ function PrivacySection({ embedded = false }: { embedded?: boolean }) {
 
       {confirmRevoke ? (
         <div className="pp-confirm-box">
-          <span>Stop all guardian sharing right now? You can turn categories back on anytime.</span>
+          <span>{t.stopAllSharingConfirm}</span>
           <div className="pp-action-row">
             <button
               type="button"
@@ -1250,20 +1265,20 @@ function PrivacySection({ embedded = false }: { embedded?: boolean }) {
               onClick={() => {
                 revokeAllGuardianSharing()
                 setConfirmRevoke(false)
-                setSavedNote('All guardian sharing has been revoked.')
+                setSavedNote(t.allSharingRevoked)
               }}
             >
-              Confirm revoke
+              {t.confirmRevoke}
             </button>
             <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setConfirmRevoke(false)}>
-              Cancel
+              {t.cancel}
             </button>
           </div>
         </div>
       ) : (
         <div className="pp-action-row">
           <button type="button" className="pp-action-btn pp-action-danger" onClick={() => setConfirmRevoke(true)}>
-            Revoke guardian access
+            {t.revokeGuardianAccess}
           </button>
         </div>
       )}
@@ -1275,6 +1290,7 @@ function PrivacySection({ embedded = false }: { embedded?: boolean }) {
    I. ACCESSIBILITY
    ═══════════════════════════════════════════════════════════ */
 function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: Locale) => void; embedded?: boolean }) {
+  const t = useT()
   const p = useProfileStore()
   const locale = useAppStore((s) => s.locale)
   const [editing, setEditing] = useState(false)
@@ -1300,7 +1316,7 @@ function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: 
   function handleLanguageChange(nextLocale: Locale) {
     setLocale(nextLocale)
     p.updateAIPrefs({ preferredLanguage: localeToLanguageName[nextLocale] })
-    setSavedNote(`Language changed to ${localeToLanguageName[nextLocale]}.`)
+    setSavedNote(getMessages(nextLocale).languageName)
   }
 
   function handleSave(event: React.FormEvent) {
@@ -1314,17 +1330,20 @@ function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: 
       repeatInstructions,
     })
     setEditing(false)
-    setSavedNote('Accessibility settings saved.')
+    setSavedNote(t.accessibilitySaved)
   }
+
+  const textSizeLabel = p.textSize === 'medium' ? t.medium : p.textSize === 'large' ? t.large : t.extraLarge
+  const toneLabel = p.reminderTone === 'gentle' ? t.gentle : p.reminderTone === 'cheerful' ? t.cheerful : t.calm
 
   return (
     <div className="pp-detail-section">
-      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">Accessibility</h2>
-      <p className="pp-detail-desc">Make Swayam comfortable for you.</p>
+      <h2 id={embedded ? undefined : 'profile-section-title'} className="pp-detail-title">{t.accessibilityTitle}</h2>
+      <p className="pp-detail-desc">{t.accessibilityDesc}</p>
       {savedNote && <div className="pp-status-banner" role="status">{savedNote}</div>}
 
       <div className="pp-lang-switcher">
-        <label htmlFor="pp-lang-select">Change language</label>
+        <label htmlFor="pp-lang-select">{t.changeLanguageLabel}</label>
         <select id="pp-lang-select" value={locale} onChange={(e) => handleLanguageChange(e.target.value as Locale)}>
           <option value="en">English</option>
           <option value="hi">हिन्दी</option>
@@ -1337,66 +1356,66 @@ function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: 
         <form className="pp-edit-form" onSubmit={handleSave}>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Speech speed</span>
+              <span>{t.speechSpeed}</span>
               <select value={speechSpeed} onChange={(e) => setSpeechSpeed(e.target.value as SpeechSpeed)}>
-                <option value="slow">Slow</option>
-                <option value="normal">Normal</option>
+                <option value="slow">{t.slow}</option>
+                <option value="normal">{t.normal}</option>
               </select>
             </label>
             <label className="pp-field">
-              <span>Text size</span>
+              <span>{t.textSizeLabel}</span>
               <select value={textSize} onChange={(e) => setTextSize(e.target.value as TextSize)}>
-                <option value="medium">Medium</option>
-                <option value="large">Large</option>
-                <option value="extra-large">Extra large</option>
+                <option value="medium">{t.medium}</option>
+                <option value="large">{t.large}</option>
+                <option value="extra-large">{t.extraLarge}</option>
               </select>
             </label>
           </div>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Interaction mode</span>
+              <span>{t.interactionMode}</span>
               <select value={interactionMode} onChange={(e) => setInteractionMode(e.target.value as InteractionMode)}>
-                <option value="voice">Voice only</option>
-                <option value="voice-text">Voice + Text</option>
+                <option value="voice">{t.voiceOnly}</option>
+                <option value="voice-text">{t.voiceAndText}</option>
               </select>
             </label>
             <label className="pp-field">
-              <span>Response style</span>
+              <span>{t.responseStyle}</span>
               <select value={responseStyle} onChange={(e) => setResponseStyle(e.target.value as ResponseStyle)}>
-                <option value="short">Short</option>
-                <option value="detailed">Detailed</option>
+                <option value="short">{t.shortLabel}</option>
+                <option value="detailed">{t.detailedLabel}</option>
               </select>
             </label>
           </div>
           <label className="pp-field">
-            <span>Reminder tone</span>
+            <span>{t.reminderTone}</span>
             <select value={reminderTone} onChange={(e) => setReminderTone(e.target.value as ReminderTone)}>
-              <option value="gentle">Gentle</option>
-              <option value="cheerful">Cheerful</option>
-              <option value="calm">Calm</option>
+              <option value="gentle">{t.gentle}</option>
+              <option value="cheerful">{t.cheerful}</option>
+              <option value="calm">{t.calm}</option>
             </select>
           </label>
           <label className="pp-check-row">
             <input type="checkbox" checked={repeatInstructions} onChange={(e) => setRepeatInstructions(e.target.checked)} />
-            <span>Repeat important instructions</span>
+            <span>{t.repeatInstructions}</span>
           </label>
           <div className="pp-action-row">
-            <button type="submit" className="pp-action-btn">Save accessibility</button>
-            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>Cancel</button>
+            <button type="submit" className="pp-action-btn">{t.saveAccessibility}</button>
+            <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setEditing(false)}>{t.cancel}</button>
           </div>
         </form>
       ) : (
         <>
           <div className="pp-info-grid">
-            <InfoRow label="Language" value={p.preferredLanguage} />
-            <InfoRow label="Speech speed" value={p.speechSpeed === 'slow' ? 'Slow' : 'Normal'} />
-            <InfoRow label="Text size" value={p.textSize.charAt(0).toUpperCase() + p.textSize.slice(1)} />
-            <InfoRow label="Interaction mode" value={p.interactionMode === 'voice' ? 'Voice only' : 'Voice + Text'} />
-            <InfoRow label="Response style" value={p.responseStyle === 'short' ? 'Short' : 'Detailed'} />
-            <InfoRow label="Reminder tone" value={p.reminderTone.charAt(0).toUpperCase() + p.reminderTone.slice(1)} />
-            <InfoRow label="Repeat instructions" value={p.repeatInstructions ? 'Enabled' : 'Disabled'} />
+            <InfoRow label={t.languageLabel} value={t.languageName} />
+            <InfoRow label={t.speechSpeed} value={p.speechSpeed === 'slow' ? t.slow : t.normal} />
+            <InfoRow label={t.textSizeLabel} value={textSizeLabel} />
+            <InfoRow label={t.interactionMode} value={p.interactionMode === 'voice' ? t.voiceOnly : t.voiceAndText} />
+            <InfoRow label={t.responseStyle} value={p.responseStyle === 'short' ? t.shortLabel : t.detailedLabel} />
+            <InfoRow label={t.reminderTone} value={toneLabel} />
+            <InfoRow label={t.repeatInstructions} value={p.repeatInstructions ? t.enabledLabel : t.disabledLabel} />
           </div>
-          <button type="button" className="pp-action-btn" onClick={openEdit}>Edit accessibility settings</button>
+          <button type="button" className="pp-action-btn" onClick={openEdit}>{t.editAccessibility}</button>
         </>
       )}
     </div>
@@ -1407,6 +1426,7 @@ function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: 
    J. ACTIVITIES & EXERCISES
    ═══════════════════════════════════════════════════════════ */
 function ActivitiesSection() {
+  const t = useT()
   const { activities, addActivity, moveActivity, removeActivity } = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
@@ -1423,17 +1443,16 @@ function ActivitiesSection() {
   return (
     <div className="pp-detail-section">
       <div className="pp-activities-header">
-        <h2 id="profile-section-title" className="pp-detail-title">Activities & exercises</h2>
+        <h2 id="profile-section-title" className="pp-detail-title">{t.activitiesTitle}</h2>
         <button type="button" className="pp-edit-link" onClick={() => setEditing((v) => !v)}>
-          {editing ? 'Done' : 'Edit →'}
+          {editing ? t.done : t.editArrow}
         </button>
       </div>
-      <p className="pp-detail-desc">Simple, reviewed movement ideas. Animated demos coming soon.</p>
+      <p className="pp-detail-desc">{t.activitiesDesc}</p>
       <div className="pp-activity-list">
         {activities.map((a, idx) => (
           <div className="pp-activity-card" key={a.id}>
             <div className="pp-activity-thumb">
-              {/* Video placeholder — animated content to be added later */}
               <div className="pp-activity-placeholder">
                 <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <polygon points="5 3 19 12 5 21 5 3" />
@@ -1441,7 +1460,7 @@ function ActivitiesSection() {
               </div>
             </div>
             <div className="pp-activity-info">
-              <strong>{a.name}</strong>
+              <strong>{translateData(t, a.name)}</strong>
               <small>{a.duration}</small>
             </div>
             {editing && (
@@ -1457,18 +1476,18 @@ function ActivitiesSection() {
 
       {editing && (
         <form className="pp-edit-form" style={{ marginTop: 16 }} onSubmit={handleAdd}>
-          <strong>Add activity</strong>
+          <strong>{t.addActivity}</strong>
           <div className="pp-field-row">
             <label className="pp-field">
-              <span>Activity name</span>
+              <span>{t.activityNameLabel}</span>
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Wrist circles" required />
             </label>
             <label className="pp-field">
-              <span>Duration</span>
+              <span>{t.durationLabel}</span>
               <input value={duration} onChange={(e) => setDuration(e.target.value)} placeholder="00:30" />
             </label>
           </div>
-          <button type="submit" className="pp-action-btn">Add activity</button>
+          <button type="submit" className="pp-action-btn">{t.addActivity}</button>
         </form>
       )}
     </div>
@@ -1481,18 +1500,19 @@ function ActivitiesSection() {
 type SettingsTab = 'personal' | 'health' | 'aiPrefs' | 'privacy' | 'accessibility' | 'app'
 type AppPanelKey = 'phone' | 'notifications' | 'permissions' | 'help' | 'about' | 'terms' | null
 
-const settingsSidebarItems: Array<{ key: SettingsTab; label: string; icon: React.ReactNode }> = [
-  { key: 'personal', label: 'Personal details', icon: Icons.person },
-  { key: 'health', label: 'Health & care', icon: Icons.health },
-  { key: 'aiPrefs', label: 'AI preferences', icon: Icons.ai },
-  { key: 'privacy', label: 'Privacy & sharing', icon: Icons.privacy },
-  { key: 'accessibility', label: 'Accessibility', icon: Icons.accessibility },
-  { key: 'app', label: 'App & account', icon: Icons.settings },
-]
-
 function SettingsSection({ t, setLocale }: { t: Record<string, string>; setLocale: (l: Locale) => void }) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('personal')
   const [sidebarOpen, setSidebarOpen] = useState(true)
+
+  const settingsSidebarItems: Array<{ key: SettingsTab; label: string; icon: React.ReactNode }> = [
+    { key: 'personal', label: t.personalDetails, icon: Icons.person },
+    { key: 'health', label: t.healthAndCare, icon: Icons.health },
+    { key: 'aiPrefs', label: t.aiPreferences, icon: Icons.ai },
+    { key: 'privacy', label: t.privacyAndTerms, icon: Icons.privacy },
+    { key: 'accessibility', label: t.accessibilityTitle, icon: Icons.accessibility },
+    { key: 'app', label: t.appAndAccount, icon: Icons.settings },
+  ]
+
   const currentItem = settingsSidebarItems.find((item) => item.key === activeTab)
 
   function selectTab(tab: SettingsTab) {
@@ -1505,7 +1525,7 @@ function SettingsSection({ t, setLocale }: { t: Record<string, string>; setLocal
   return (
     <div className="pp-detail-section pp-settings-shell">
       <div className="pp-settings-topbar">
-        <h2 id="profile-section-title" className="pp-detail-title">Settings</h2>
+        <h2 id="profile-section-title" className="pp-detail-title">{t.settingsTitle}</h2>
         <button
           type="button"
           className="pp-sidebar-toggle"
@@ -1518,13 +1538,13 @@ function SettingsSection({ t, setLocale }: { t: Record<string, string>; setLocal
             <line x1="3" y1="12" x2="21" y2="12" />
             <line x1="3" y1="18" x2="21" y2="18" />
           </PIcon>
-          <span>{sidebarOpen ? 'Hide menu' : currentItem?.label ?? 'Menu'}</span>
+          <span>{sidebarOpen ? t.hideMenu : currentItem?.label ?? t.menu}</span>
         </button>
       </div>
 
       <div className={`pp-settings-layout ${sidebarOpen ? 'sidebar-open' : 'sidebar-collapsed'}`}>
         {sidebarOpen && (
-          <aside id="pp-settings-sidebar" className="pp-settings-sidebar" aria-label="Settings sections">
+          <aside id="pp-settings-sidebar" className="pp-settings-sidebar" aria-label={t.settingsTitle}>
             {settingsSidebarItems.map((item) => (
               <button
                 type="button"
@@ -1571,102 +1591,102 @@ function AppAccountPanel({ t }: { t: Record<string, string> }) {
     if (!phoneDraft.trim()) return
     p.updatePersonal({ phoneNumber: phoneDraft.trim() })
     setOpenPanel(null)
-    setStatusMessage('Phone number updated.')
+    setStatusMessage(t.phoneUpdated)
   }
 
   async function handleSignOut() {
     if (firebaseServices) {
       await signOutOfSwayam()
     } else {
-      setStatusMessage('Signed out of demo session.')
+      setStatusMessage(t.signOut)
     }
   }
 
   return (
     <div className="pp-detail-section">
-      <h2 className="pp-detail-title">App & account</h2>
-      <p className="pp-detail-desc">Manage phone number, notifications, permissions, and account options.</p>
+      <h2 className="pp-detail-title">{t.appAndAccount}</h2>
+      <p className="pp-detail-desc">{t.appAccountDesc}</p>
       {statusMessage && <div className="pp-status-banner" role="status">{statusMessage}</div>}
 
       <div className="pp-settings-list">
-        <SettingsRow label="Change phone number" value={p.phoneNumber} expanded={openPanel === 'phone'} onClick={() => togglePanel('phone')} />
+        <SettingsRow label={t.changePhoneNumber} value={p.phoneNumber} expanded={openPanel === 'phone'} onClick={() => togglePanel('phone')} />
         {openPanel === 'phone' && (
           <form className="pp-accordion-panel" onSubmit={savePhone}>
             <label className="pp-field">
-              <span>Phone number</span>
+              <span>{t.phone}</span>
               <input value={phoneDraft} onChange={(e) => setPhoneDraft(e.target.value)} placeholder="+91 98765 00000" required />
             </label>
             <div className="pp-action-row">
-              <button type="submit" className="pp-action-btn">Save phone</button>
-              <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setOpenPanel(null)}>Cancel</button>
+              <button type="submit" className="pp-action-btn">{t.savePhone}</button>
+              <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setOpenPanel(null)}>{t.cancel}</button>
             </div>
           </form>
         )}
 
-        <SettingsRow label="Notification settings" expanded={openPanel === 'notifications'} onClick={() => togglePanel('notifications')} />
+        <SettingsRow label={t.notificationSettings} expanded={openPanel === 'notifications'} onClick={() => togglePanel('notifications')} />
         {openPanel === 'notifications' && (
           <div className="pp-accordion-panel">
             <label className="pp-check-row">
               <input type="checkbox" checked={p.notifications.medicationReminders} onChange={(e) => p.updateNotifications({ medicationReminders: e.target.checked })} />
-              <span>Medication reminders</span>
+              <span>{t.medReminders}</span>
             </label>
             <label className="pp-check-row">
               <input type="checkbox" checked={p.notifications.dailyCheckins} onChange={(e) => p.updateNotifications({ dailyCheckins: e.target.checked })} />
-              <span>Daily check-in prompts</span>
+              <span>{t.dailyCheckinPrompts}</span>
             </label>
             <label className="pp-check-row">
               <input type="checkbox" checked={p.notifications.quietHours} onChange={(e) => p.updateNotifications({ quietHours: e.target.checked })} />
-              <span>Respect quiet hours (9:30 PM – 7:00 AM)</span>
+              <span>{t.respectQuietHours}</span>
             </label>
             <label className="pp-check-row">
               <input type="checkbox" checked={p.notifications.soundAndVibration} onChange={(e) => p.updateNotifications({ soundAndVibration: e.target.checked })} />
-              <span>Sound & vibration</span>
+              <span>{t.soundAndVibration}</span>
             </label>
           </div>
         )}
 
-        <SettingsRow label="App permissions" expanded={openPanel === 'permissions'} onClick={() => togglePanel('permissions')} />
+        <SettingsRow label={t.appPermissions} expanded={openPanel === 'permissions'} onClick={() => togglePanel('permissions')} />
         {openPanel === 'permissions' && (
           <div className="pp-accordion-panel">
             <label className="pp-check-row">
               <input type="checkbox" checked={p.appPermissions.microphone} onChange={(e) => p.updateAppPermissions({ microphone: e.target.checked })} />
-              <span>Microphone for push-to-talk</span>
+              <span>{t.micForPushToTalk}</span>
             </label>
             <label className="pp-check-row">
               <input type="checkbox" checked={p.appPermissions.camera} onChange={(e) => p.updateAppPermissions({ camera: e.target.checked })} />
-              <span>Camera for prescription & label reading</span>
+              <span>{t.cameraForScanning}</span>
             </label>
             <label className="pp-check-row">
               <input type="checkbox" checked={p.appPermissions.autoListening} onChange={(e) => p.updateAppPermissions({ autoListening: e.target.checked })} />
-              <span>Auto-listening (off by default for privacy)</span>
+              <span>{t.autoListening}</span>
             </label>
           </div>
         )}
 
-        <SettingsRow label="Help & support" expanded={openPanel === 'help'} onClick={() => togglePanel('help')} />
+        <SettingsRow label={t.helpAndSupport} expanded={openPanel === 'help'} onClick={() => togglePanel('help')} />
         {openPanel === 'help' && (
           <div className="pp-accordion-panel">
-            <p>Tap the voice orb on Home to speak with Swayam, or type anytime. Use Camera to read prescriptions, lab reports, or food labels.</p>
+            <p>{t.helpText}</p>
             <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => {
               p.resetProfile()
-              setStatusMessage('Demo profile restored to defaults.')
+              setStatusMessage(t.demoProfileRestored)
             }}>
-              Restore default profile
+              {t.restoreDefaultProfile}
             </button>
           </div>
         )}
 
-        <SettingsRow label="About the companion" expanded={openPanel === 'about'} onClick={() => togglePanel('about')} />
+        <SettingsRow label={t.aboutCompanion} expanded={openPanel === 'about'} onClick={() => togglePanel('about')} />
         {openPanel === 'about' && (
           <div className="pp-accordion-panel">
-            <p><strong>Swayam</strong> is an assistive daily companion for conversations, reminders, and document explanations. It does not diagnose conditions or change prescriptions.</p>
+            <p>{t.aboutText}</p>
           </div>
         )}
 
-        <SettingsRow label="Terms & privacy" expanded={openPanel === 'terms'} onClick={() => togglePanel('terms')} />
+        <SettingsRow label={t.termsAndPrivacy} expanded={openPanel === 'terms'} onClick={() => togglePanel('terms')} />
         {openPanel === 'terms' && (
           <div className="pp-accordion-panel">
-            <p>Private conversations and raw voice recordings are never shared with guardians unless you explicitly turn sharing on in Privacy & sharing.</p>
+            <p>{t.termsText}</p>
           </div>
         )}
       </div>
@@ -1677,23 +1697,23 @@ function AppAccountPanel({ t }: { t: Record<string, string> }) {
         </button>
         {confirmDelete ? (
           <div className="pp-confirm-box">
-            <span>Reset and clear your local profile changes?</span>
+            <span>{t.resetLocalConfirm}</span>
             <div className="pp-action-row">
               <button type="button" className="pp-action-btn pp-action-danger" onClick={() => {
                 p.resetProfile()
                 setConfirmDelete(false)
-                setStatusMessage('Local profile data cleared.')
+                setStatusMessage(t.localDataCleared)
               }}>
-                Confirm delete
+                {t.confirmDelete}
               </button>
               <button type="button" className="pp-action-btn pp-action-secondary" onClick={() => setConfirmDelete(false)}>
-                Cancel
+                {t.cancel}
               </button>
             </div>
           </div>
         ) : (
           <button type="button" className="pp-action-btn pp-action-danger-outline" onClick={() => setConfirmDelete(true)}>
-            Delete account
+            {t.deleteAccount}
           </button>
         )}
       </div>
@@ -1714,6 +1734,8 @@ function SettingsRow({ label, value, expanded, onClick }: { label: string; value
 }
 
 function HistorySection() {
+  const t = useT()
+  const locale = useAppStore((s) => s.locale)
   const [scans, setScans] = useState<ScanHistoryEntry[]>([])
   const [chats, setChats] = useState<SavedConversation[]>([])
   const [loading, setLoading] = useState(true)
@@ -1742,7 +1764,7 @@ function HistorySection() {
         setChats(chatList)
       })
       .catch(() => {
-        if (active) setError('Could not load saved history.')
+        if (active) setError(t.historyLoadError)
       })
       .finally(() => {
         if (active) setLoading(false)
@@ -1751,9 +1773,9 @@ function HistorySection() {
       active = false
       stopPlayback()
     }
-  }, [])
+  }, [t.historyLoadError])
 
-  async function handleSpeak(id: string, text: string, locale: string) {
+  async function handleSpeak(id: string, text: string, targetLocale: string) {
     if (playingId === id) {
       stopPlayback()
       return
@@ -1762,7 +1784,7 @@ function HistorySection() {
     if (!text.trim()) return
     setPlayingId(id)
     try {
-      const { data } = await speakText({ text, locale })
+      const { data } = await speakText({ text, locale: targetLocale })
       if (!data.audioBase64) {
         setPlayingId(null)
         return
@@ -1781,23 +1803,23 @@ function HistorySection() {
     <div className="pp-detail">
       <div className="pp-detail-head">
         <div>
-          <h2 id="profile-section-title">Voice & scan history</h2>
-          <p className="pp-detail-desc">Tap Listen to hear any saved summary in your language.</p>
+          <h2 id="profile-section-title">{t.voiceScanHistory}</h2>
+          <p className="pp-detail-desc">{t.historyDesc}</p>
         </div>
       </div>
 
-      {loading && <p className="pp-detail-desc">Loading your history…</p>}
+      {loading && <p className="pp-detail-desc">{t.loadingHistory}</p>}
       {error && <p className="pp-detail-desc" role="alert">{error}</p>}
 
       {!loading && scans.length === 0 && chats.length === 0 && (
         <div className="pp-card">
-          <p className="pp-detail-desc">No saved summaries yet. Scan a prescription or food label, or talk with Swayam to save your first summary.</p>
+          <p className="pp-detail-desc">{t.noHistoryYet}</p>
         </div>
       )}
 
       {scans.length > 0 && (
         <>
-          <div className="pp-section-label">Saved scan summaries</div>
+          <div className="pp-section-label">{t.savedScanSummaries}</div>
           <div className="pp-history-list">
             {scans.map((entry) => {
               const summaryText = entry.spokenSummary || entry.headline
@@ -1809,9 +1831,9 @@ function HistorySection() {
                     <button
                       type="button"
                       className={`pp-history-speak ${isPlaying ? 'is-playing' : ''}`}
-                      onClick={() => void handleSpeak(entry.id, summaryText, entry.locale)}
+                      onClick={() => void handleSpeak(entry.id, summaryText, entry.locale || `${locale}-IN`)}
                     >
-                      {isPlaying ? '⏹ Stop' : '🔊 Listen'}
+                      {isPlaying ? t.camStopBtn : t.camListenBtn}
                     </button>
                   </div>
                   <strong>{entry.headline}</strong>
@@ -1826,7 +1848,7 @@ function HistorySection() {
 
       {chats.length > 0 && (
         <>
-          <div className="pp-section-label">Voice conversations</div>
+          <div className="pp-section-label">{t.voiceConversations}</div>
           <div className="pp-history-list">
             {chats.map((chat) => {
               const lastReply = [...chat.messages].reverse().find((m) => m.role === 'assistant')?.text ?? ''
@@ -1834,14 +1856,14 @@ function HistorySection() {
               return (
                 <div key={chat.sessionId} className="pp-history-card">
                   <div className="pp-history-head">
-                    <span className="pp-history-tag">Voice chat</span>
+                    <span className="pp-history-tag">{t.voiceChatTag}</span>
                     {lastReply && (
                       <button
                         type="button"
                         className={`pp-history-speak ${isPlaying ? 'is-playing' : ''}`}
-                        onClick={() => void handleSpeak(chat.sessionId, lastReply, 'en-IN')}
+                        onClick={() => void handleSpeak(chat.sessionId, lastReply, `${locale}-IN`)}
                       >
-                        {isPlaying ? '⏹ Stop' : '🔊 Listen'}
+                        {isPlaying ? t.camStopBtn : t.camListenBtn}
                       </button>
                     )}
                   </div>

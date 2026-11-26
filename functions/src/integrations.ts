@@ -184,6 +184,7 @@ export async function transcribeWithSarvam(audioBase64: string, mimeType: string
     method: 'POST',
     headers: { 'api-subscription-key': config.sarvamApiKey },
     body: form,
+    signal: AbortSignal.timeout(10000),
   })
   if (!response.ok) {
     const detail = await response.text().catch(() => '')
@@ -213,6 +214,7 @@ export async function synthesizeWithSarvam(text: string, locale: SupportedLocale
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000),
     })
     if (!response.ok) return null
     const data = await response.json() as { audios?: string[] }
@@ -239,26 +241,91 @@ export type ChatHistoryTurn = {
 }
 
 export function detectRequestedLocale(transcript: string): SupportedLocale | null {
-  const t = transcript.toLowerCase()
-  if (/(speak|talk|reply|answer|switch|change|bolo|bolna|baat|samjho).*(hindi|हिंदी|हिन्दी)|\b(hindi mein|in hindi|only hindi|sirf hindi)\b|हिंदी|हिन्दी/.test(t)) {
+  const t = transcript.trim().toLowerCase()
+  if (!t) return null
+
+  const switchVerb = /(speak|talk|reply|answer|switch|change|use|bolo|bolna|bola|bol|baat|samjho|maataadu|maatadu|matadu|ಹೇಳು|ಮಾತಾಡು|ಮಾತನಾಡಿ|ಬದಲಿಸಿ|बोलो|बोला|बोल|बताओ|बात|बदल|मराठीत|हिंदीत|ಕನ್ನಡದಲ್ಲಿ|ಹಿಂದಿಯಲ್ಲಿ|ಮರಾಠಿಯಲ್ಲಿ|ಇಂಗ್ಲಿಷ್)/.test(t)
+
+  // Hindi
+  if (
+    (switchVerb && /(hindi|हिंदी|हिन्दी|ಹಿಂದಿ)/.test(t)) ||
+    /\b(hindi mein|hindi me|in hindi|only hindi|sirf hindi|to hindi)\b/.test(t) ||
+    /^(hindi|हिंदी|हिन्दी|ಹಿಂದಿ)[.!?।]*$/.test(t) ||
+    /(हिंदी में|हिन्दी में|ಹಿಂದಿಯಲ್ಲಿ)/.test(t)
+  ) {
     return 'hi-IN'
   }
-  if (/(speak|talk|reply|answer|switch|change|bolo|bola|samjho).*(marathi|मराठी)|\b(marathi madhe|in marathi|only marathi)\b|मराठी/.test(t)) {
+
+  // Marathi
+  if (
+    (switchVerb && /(marathi|मराठी|ಮರಾಠಿ)/.test(t)) ||
+    /\b(marathi madhe|in marathi|only marathi|to marathi)\b/.test(t) ||
+    /^(marathi|मराठी|ಮರಾಠಿ)[.!?।]*$/.test(t) ||
+    /(मराठीत|मराठी मध्ये|ಮರಾಠಿಯಲ್ಲಿ)/.test(t)
+  ) {
     return 'mr-IN'
   }
-  if (/(speak|talk|reply|answer|switch|change|maataadu).*(kannada|ಕನ್ನಡ)|\b(in kannada|only kannada|kannada alli)\b|ಕನ್ನಡ/.test(t)) {
+
+  // Kannada
+  if (
+    (switchVerb && /(kannada|ಕನ್ನಡ|कन्नड़|कन्नडा)/.test(t)) ||
+    /\b(in kannada|only kannada|kannada alli|kannadadalli|to kannada)\b/.test(t) ||
+    /^(kannada|ಕನ್ನಡ|कन्नड़|कन्नडा)[.!?।]*$/.test(t) ||
+    /(ಕನ್ನಡದಲ್ಲಿ|कन्नड़ में|कन्नडा में)/.test(t)
+  ) {
     return 'kn-IN'
   }
-  if (/(speak|talk|reply|answer|switch|change).*(english|अंग्रेजी)|\b(in english|only english)\b/.test(t)) {
+
+  // English
+  if (
+    (switchVerb && /(english|अंग्रेजी|अंग्रेज़ी|इंग्लिश|इंग्रजी|ಇಂಗ್ಲಿಷ್|ಆಂಗ್ಲ)/.test(t)) ||
+    /\b(in english|only english|to english)\b/.test(t) ||
+    /^(english|अंग्रेजी|अंग्रेज़ी|इंग्लिश|इंग्रजी|ಇಂಗ್ಲಿಷ್)[.!?।]*$/.test(t) ||
+    /(ಇಂಗ್ಲಿಷ್‌ನಲ್ಲಿ|ಇಂಗ್ಲಿಷ್ ನಲ್ಲಿ|अंग्रेजी में|इंग्लिश में|इंग्रजी मध्ये)/.test(t)
+  ) {
     return 'en-IN'
   }
+
   return null
 }
 
-export async function orchestrateWithGemini(transcript: string, locale: SupportedLocale, history: ChatHistoryTurn[] = []) {
+const SWITCH_GREETING: Record<SupportedLocale, string> = {
+  'en-IN': "Sure, I'll speak in English now. How can I help you?",
+  'hi-IN': 'ठीक है, अब हम हिंदी में बात करेंगे। बताइए, मैं आपकी क्या मदद कर सकता हूँ?',
+  'mr-IN': 'ठीक आहे, आता आपण मराठीत बोलूया. सांगा, मी तुमची काय मदत करू शकतो?',
+  'kn-IN': 'ಸರಿ, ಈಗ ನಾವು ಕನ್ನಡದಲ್ಲಿ ಮಾತನಾಡೋಣ. ಹೇಳಿ, ನಾನು ನಿಮಗೆ ಹೇಗೆ ಸಹಾಯ ಮಾಡಲಿ?',
+}
+
+const exhaustedModels = new Map<string, number>()
+const MODEL_COOLDOWN_MS = 5 * 60 * 1000
+
+function buildSwitchFallback(transcript: string, forcedLocale: SupportedLocale) {
+  return {
+    provider: 'deterministic-locale-switch',
+    locale: forcedLocale,
+    transcript,
+    candidate: { intent: 'general_chat' as WorkflowIntent, confidence: 0.95, entities: {} },
+    requiresConfirmation: false,
+    suggestions: [],
+    responseText: SWITCH_GREETING[forcedLocale],
+  }
+}
+
+export async function orchestrateWithGemini(
+  transcript: string,
+  locale: SupportedLocale,
+  history: ChatHistoryTurn[] = [],
+  forcedLocale: SupportedLocale | null = null,
+) {
   const config = providerConfig()
   if (!configured(config.geminiApiKey) || !transcript.trim()) {
+    if (forcedLocale) return buildSwitchFallback(transcript, forcedLocale)
     return mockVoiceResponse(transcript, locale)
+  }
+
+  // Fast-path pure short language-switch commands (< 8 words) so switching never blocks on LLM latency.
+  if (forcedLocale && transcript.trim().split(/\s+/).length <= 7) {
+    return buildSwitchFallback(transcript, forcedLocale)
   }
 
   const languageInstruction =
@@ -270,9 +337,14 @@ export async function orchestrateWithGemini(transcript: string, locale: Supporte
           ? 'Kannada (MUST write responseText in simple everyday Kannada using Kannada script — never reply in English unless the user asks for English)'
           : 'English'
 
+  const switchDirective = forcedLocale
+    ? `CRITICAL OVERRIDE: The user just commanded to switch language to ${languageInstruction}. Ignore the language used in earlier conversation history and reply ONLY in ${languageInstruction}, confirming the switch naturally and asking how you can help.`
+    : ''
+
   const systemPrompt = [
     'You are Swayam, a warm, respectful voice companion for older adults in India.',
     'Safety rules (never violate): never diagnose a medical condition, never change prescriptions, never suggest medicine substitutions, never make autonomous purchases.',
+    switchDirective,
     `Reply naturally and concisely in ${languageInstruction} (max 2 short sentences suitable for spoken audio).`,
     'Classify the user message into one intent:',
     '- "check_in": sharing how they feel, symptoms, mood, sleep, or daily wellness -> extract entities.summary',
@@ -298,41 +370,55 @@ export async function orchestrateWithGemini(transcript: string, locale: Supporte
     }))
 
   const contents = [...priorTurns, { role: 'user', parts: [{ text: transcript }] }]
-  const models = ['gemini-3-flash-preview', 'gemini-flash-latest', 'gemini-3.1-flash-lite-preview']
+  const models = ['gemini-2.5-flash', 'gemini-3-flash-preview', 'gemini-3.1-flash-lite-preview', 'gemini-flash-latest']
 
   try {
     let rawJson: string | undefined
     let usedModel = models[0]
+    const now = Date.now()
     for (const model of models) {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: systemPrompt }] },
-            contents,
-            generationConfig: {
-              responseMimeType: 'application/json',
-              temperature: 0.3,
-            },
-          }),
-        },
-      )
-      if (!response.ok) {
-        console.warn(`Gemini ${model} failed:`, response.status, await response.text().catch(() => ''))
-        continue
-      }
-      const payload = await response.json() as {
-        candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
-      }
-      rawJson = payload.candidates?.[0]?.content?.parts?.[0]?.text
-      if (rawJson) {
-        usedModel = model
-        break
+      const blockedUntil = exhaustedModels.get(model) ?? 0
+      if (blockedUntil > now) continue
+      try {
+        const response = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(config.geminiApiKey)}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: systemPrompt }] },
+              contents,
+              generationConfig: {
+                responseMimeType: 'application/json',
+                temperature: 0.3,
+              },
+            }),
+            signal: AbortSignal.timeout(8000),
+          },
+        )
+        if (!response.ok) {
+          if (response.status === 429) {
+            exhaustedModels.set(model, Date.now() + MODEL_COOLDOWN_MS)
+          }
+          console.warn(`Gemini ${model} failed:`, response.status, await response.text().catch(() => ''))
+          continue
+        }
+        const payload = await response.json() as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        }
+        rawJson = payload.candidates?.[0]?.content?.parts?.[0]?.text
+        if (rawJson) {
+          usedModel = model
+          break
+        }
+      } catch (modelError) {
+        console.warn(`Gemini ${model} timed out or errored:`, modelError)
       }
     }
-    if (!rawJson) return mockVoiceResponse(transcript, locale)
+    if (!rawJson) {
+      if (forcedLocale) return buildSwitchFallback(transcript, forcedLocale)
+      return mockVoiceResponse(transcript, locale)
+    }
     const parsed = JSON.parse(rawJson) as {
       intent?: WorkflowIntent
       confidence?: number
@@ -356,9 +442,11 @@ export async function orchestrateWithGemini(transcript: string, locale: Supporte
       ? parsed.suggestions.filter((s): s is string => typeof s === 'string' && s.trim().length > 0).slice(0, 3)
       : []
     const resolvedLocale: SupportedLocale =
-      parsed.targetLocale && (['en-IN', 'hi-IN', 'mr-IN', 'kn-IN'] as const).includes(parsed.targetLocale)
-        ? parsed.targetLocale
-        : locale
+      forcedLocale
+        ? forcedLocale
+        : parsed.targetLocale && (['en-IN', 'hi-IN', 'mr-IN', 'kn-IN'] as const).includes(parsed.targetLocale)
+          ? parsed.targetLocale
+          : locale
 
     return {
       provider: usedModel,

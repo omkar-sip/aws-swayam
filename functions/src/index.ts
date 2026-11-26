@@ -56,7 +56,7 @@ initializeApp()
 
 const db = getFirestore()
 const auth = getAuth()
-const callableOptions = { region: 'asia-south1', enforceAppCheck: process.env.SWAYAM_ENFORCE_APPCHECK === 'true' } as const
+const callableOptions = { region: 'asia-south1', timeoutSeconds: 120, enforceAppCheck: process.env.SWAYAM_ENFORCE_APPCHECK === 'true' } as const
 const telegramCallableOptions = callableOptions
 const allowedScopes = ['checkins', 'reminders', 'documents', 'transcripts'] as const
 type ConsentScope = (typeof allowedScopes)[number]
@@ -213,7 +213,7 @@ export const voiceTurn = onCall(callableOptions, async (request) => {
 
   const requestedLocale = detectRequestedLocale(transcript)
   const effectiveLocale = requestedLocale ?? locale
-  const response = await orchestrateWithGemini(transcript, effectiveLocale, history)
+  const response = await orchestrateWithGemini(transcript, effectiveLocale, history, requestedLocale)
   const finalLocale = (supportedLocales.includes(response.locale as SupportedLocale) ? response.locale : effectiveLocale) as SupportedLocale
   const confirmationToken = response.requiresConfirmation ? idempotencyToken() : null
   if (confirmationToken) {

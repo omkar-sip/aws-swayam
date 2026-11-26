@@ -1,32 +1,37 @@
 import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { useAppStore, type CameraMode } from '../store/appStore'
+import { getMessages } from '../lib/i18n'
 import DocumentAnalysisModal, { type CapturedPhoto } from './DocumentAnalysisModal'
 import ErrorBoundary from './ErrorBoundary'
 import './camera.css'
-
-const modes: { id: CameraMode; label: string; title: string; hint: string }[] = [
-  { id: 'lab', label: 'Lab Report', title: 'Lab Report Summarizer', hint: 'Keep the report and values clearly visible' },
-  { id: 'prescription', label: 'Prescription', title: 'Prescription', hint: 'Fit the whole prescription in the frame' },
-  { id: 'food', label: 'Food Label', title: 'Food Label', hint: 'Frame the ingredients label' },
-]
 
 function CameraIcon({ children }: { children: ReactNode }) {
   return <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{children}</svg>
 }
 
-function permissionMessage(error: unknown) {
+function permissionMessage(error: unknown, t: Record<string, string>) {
   const name = error instanceof Error ? error.name : ''
-  if (name === 'NotAllowedError' || name === 'SecurityError') return 'Allow camera access in your browser, then try again. Gallery is still available.'
-  if (name === 'NotFoundError') return 'No camera found. Choose a photo from Gallery.'
-  if (name === 'NotReadableError') return 'Your camera is busy. Close other camera apps and try again.'
-  return 'Could not open the camera. Try again or choose a photo from Gallery.'
+  if (name === 'NotAllowedError' || name === 'SecurityError') return t.camErrPermission
+  if (name === 'NotFoundError') return t.camErrNotFound
+  if (name === 'NotReadableError') return t.camErrBusy
+  return t.camErrOpen
 }
 
 export default function CameraView({ onClose }: { onClose: () => void }) {
   const cameraMode = useAppStore((state) => state.cameraMode)
   const locale = useAppStore((state) => state.locale)
   const setCameraMode = useAppStore((state) => state.setCameraMode)
-  const mode = modes.find((item) => item.id === cameraMode) ?? modes[0]
+
+  const t = getMessages(locale)
+
+  // Localised mode definitions — derived from i18n so they re-render on locale change
+  const modes: { id: CameraMode; label: string; title: string; hint: string }[] = [
+    { id: 'lab',          label: t.camModeLabReport,    title: t.camTitleLab,          hint: t.camHintLab },
+    { id: 'prescription', label: t.camModePrescription, title: t.camTitlePrescription, hint: t.camHintPrescription },
+    { id: 'food',         label: t.camModeFoodLabel,    title: t.camTitleFoodLabel,    hint: t.camHintFood },
+  ]
+
+  const mode = modes.find((item) => item.id === cameraMode) ?? modes[1]
   const [facing, setFacing] = useState<'environment' | 'user'>('environment')
   const [attempt, setAttempt] = useState(0)
   const [ready, setReady] = useState(false)
@@ -80,7 +85,6 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
           video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
           audio: false,
         })
-        // A permission prompt may finish after closing, flipping, or choosing a photo.
         if (cancelled) {
           acquiredStream.getTracks().forEach((track) => track.stop())
           return
@@ -102,7 +106,7 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
         if (!cancelled) {
           streamRef.current = null
           setReady(false)
-          setError(permissionMessage(cause))
+          setError(permissionMessage(cause, t))
         }
       }
     }
@@ -181,7 +185,6 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     if (!context) { setError('Could not capture the photo. Try Gallery.'); return }
     setBusy(true)
     try {
-      // Capture the full frame at camera resolution, including document edges.
       context.drawImage(video, 0, 0)
       canvas.toBlob((blob) => {
         if (streamRef.current !== stream) return
@@ -211,7 +214,7 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     <header className="camera-toolbar">
       <button className="camera-round-button" onClick={onClose} aria-label="Close camera" autoFocus><CameraIcon><path d="m6 6 12 12M18 6 6 18" /></CameraIcon></button>
       <h1 id="camera-heading">{mode.title}</h1>
-      <span className="camera-private"><span /> On device</span>
+      <span className="camera-private"><span /> {t.camPrivate}</span>
     </header>
 
     <div className={`camera-stage ${preview ? 'is-reviewing' : ''}`}>
@@ -220,11 +223,11 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
       {!preview && ready && !error && <><div className="camera-guides" aria-hidden="true"><i /><i /><i /><i /></div><p className="camera-frame-hint">{mode.hint}</p></>}
       {!preview && (!ready || error || !visible) && <div className="camera-status" role={error ? 'alert' : 'status'}>
         <CameraIcon><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></CameraIcon>
-        <p>{error || (visible ? 'Opening camera…' : 'Camera paused')}</p>
-        {error && <div className="camera-recovery"><button onClick={() => setAttempt((value) => value + 1)}>Try again</button><button onClick={() => nativeCameraRef.current?.click()}>Use device camera</button></div>}
+        <p>{error || (visible ? t.camOpening : t.camPaused)}</p>
+        {error && <div className="camera-recovery"><button onClick={() => setAttempt((value) => value + 1)}>{t.camTryAgain}</button><button onClick={() => nativeCameraRef.current?.click()}>{t.camUseDeviceCamera}</button></div>}
       </div>}
-      {preview && <p className="camera-frame-hint" role="status">{imageError ? 'Cannot display this image. Choose a JPEG, PNG, or WebP photo.' : `${photos.length}/3 photo${photos.length > 1 ? 's' : ''} ready`}</p>}
-      {!preview && photos.length > 0 && <div className="camera-held-pill">{photos.length}/3 held</div>}
+      {preview && <p className="camera-frame-hint" role="status">{imageError ? 'Cannot display this image. Choose a JPEG, PNG, or WebP photo.' : `${photos.length}/3 ${photos.length > 1 ? t.camPhotosReady : t.camPhotoReady}`}</p>}
+      {!preview && photos.length > 0 && <div className="camera-held-pill">{photos.length}/3 {t.camHeld}</div>}
     </div>
 
     <footer className="camera-controls">
@@ -245,18 +248,18 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
       <input ref={nativeCameraRef} type="file" accept="image/*" capture="environment" onChange={chooseImage} hidden aria-label="Take a photo with your device camera" />
       {preview ? <>
         <div className="camera-review-actions">
-          <button onClick={() => { removePhoto(preview.id); setImageError(false); setError('') }}>Retake</button>
-          <button className="camera-analyze-btn" onClick={() => setAnalysisOpen(true)}>Analyze</button>
-          {photos.length < 3 && <button onClick={() => { setReviewing(false); setImageError(false); setError('') }}>+ Add</button>}
-          {photos.length < 3 && <button onClick={() => galleryRef.current?.click()}>Gallery</button>}
+          <button onClick={() => { removePhoto(preview.id); setImageError(false); setError('') }}>{t.camRetake}</button>
+          <button className="camera-analyze-btn" onClick={() => setAnalysisOpen(true)}>{t.camAnalyze}</button>
+          {photos.length < 3 && <button onClick={() => { setReviewing(false); setImageError(false); setError('') }}>{t.camAdd}</button>}
+          {photos.length < 3 && <button onClick={() => galleryRef.current?.click()}>{t.camGallery}</button>}
         </div>
       </> : <div className="camera-shutter-row">
-        <button className="camera-side-action" disabled={busy || photos.length >= 3} onClick={() => galleryRef.current?.click()}><span className="camera-gallery-icon"><CameraIcon><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 3-3 6 5" /></CameraIcon></span><span>Gallery</span></button>
-        <div className="camera-shutter-wrap"><button className="camera-shutter" onClick={capture} disabled={!ready || busy || !visible || photos.length >= 3} aria-label="Capture photo"><span /></button><span>{busy ? 'Capturing…' : photos.length > 0 ? `Capture (${photos.length}/3)` : 'Capture'}</span></div>
+        <button className="camera-side-action" disabled={busy || photos.length >= 3} onClick={() => galleryRef.current?.click()}><span className="camera-gallery-icon"><CameraIcon><rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="8" cy="8" r="1.5" /><path d="m3 17 5-5 4 4 3-3 6 5" /></CameraIcon></span><span>{t.camGallery}</span></button>
+        <div className="camera-shutter-wrap"><button className="camera-shutter" onClick={capture} disabled={!ready || busy || !visible || photos.length >= 3} aria-label="Capture photo"><span /></button><span>{busy ? t.camCapturing : photos.length > 0 ? `${t.camCapture} (${photos.length}/3)` : t.camCapture}</span></div>
         {photos.length > 0 ? (
-          <button className="camera-side-action" disabled={busy} onClick={() => setAnalysisOpen(true)}><span className="camera-flip-icon" style={{ background: '#f97316', color: '#fff' }}><CameraIcon><path d="M20 6 9 17l-5-5" /></CameraIcon></span><span>Analyze ({photos.length})</span></button>
+          <button className="camera-side-action" disabled={busy} onClick={() => setAnalysisOpen(true)}><span className="camera-flip-icon" style={{ background: '#f97316', color: '#fff' }}><CameraIcon><path d="M20 6 9 17l-5-5" /></CameraIcon></span><span>{t.camAnalyze} ({photos.length})</span></button>
         ) : (
-          <button className="camera-side-action" disabled={!ready || busy} onClick={() => { setReady(false); setFacing((value) => value === 'environment' ? 'user' : 'environment') }}><span className="camera-flip-icon"><CameraIcon><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></CameraIcon></span><span>Flip</span></button>
+          <button className="camera-side-action" disabled={!ready || busy} onClick={() => { setReady(false); setFacing((value) => value === 'environment' ? 'user' : 'environment') }}><span className="camera-flip-icon"><CameraIcon><path d="M20 7v5h-5M4 17v-5h5" /><path d="M6 7a7 7 0 0 1 12-2l2 2M4 17l2 2a7 7 0 0 0 12-2" /></CameraIcon></span><span>{t.camFlip}</span></button>
         )}
       </div>}
     </footer>

@@ -1,15 +1,30 @@
 const WAKE_PATTERNS = [
-  /\b(hello|helo|halo|hullo|hallo|hellow|helow|allo|elo)\b/,
+  // Primary: English "hello" and common ASR mishearings / soft-speech variants (broader list)
+  /\b(hello|helo|halo|hullo|hallo|hellow|helow|allo|elo|hela|hella|yelo|yello|hollow)\b/,
+  // Hindi / Marathi / Kannada scripts
   /(हेलो|हैलो|हलो|हेल्लो|ಹಲೋ|ಹೆಲೋ)/,
-  /\b(hey|hi)\s+(swayam|svayam|swayum|suyam|sayam|shwayam|swyam|soham|sam)\b/,
+  // "hey / hi / hay + Swayam" combos
+  /\b(hey|hi|hay)\s+(swayam|svayam|swayum|suyam|sayam|shwayam|swyam|soham|sam)\b/,
+  // Swayam standalone (soft trigger)
   /\b(swayam|svayam|swayum|suyam|sayam|shwayam|swyam)\b/,
+  // Universal greeting trigger
   /\bnamaste\b/,
 ]
 
 function isPhoneticallyHello(word: string): boolean {
-  // Collapse repeated letters and leading 'h' so "helloo", "helo", "elo", "hallo" all normalize cleanly.
-  const collapsed = word.replace(/(.)\1+/g, '$1').replace(/^h/, '')
-  return collapsed === 'elo' || collapsed === 'alo' || collapsed === 'ulo' || collapsed === 'elow'
+  // Collapse repeated letters then strip a leading 'h' or 'y' so that
+  // browser-ASR low-confidence outputs like "yello", "elo", "helloo",
+  // "hollow" all normalize to a canonical form.
+  const collapsed = word
+    .replace(/(.)\1+/g, '$1') // collapse runs: "helloo" → "helo"
+    .replace(/^[hy]/, '')     // strip leading h or y: "helo" → "elo", "yelo" → "elo"
+  return (
+    collapsed === 'elo' ||
+    collapsed === 'alo' ||
+    collapsed === 'ulo' ||
+    collapsed === 'elow' ||
+    collapsed === 'ellow'
+  )
 }
 
 const DONE_PATTERNS = [
@@ -45,4 +60,3 @@ export function stripDonePhrase(transcript: string): string {
   }
   return result
 }
-

@@ -257,7 +257,7 @@ export function VoiceChatOverlay({
               <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round">
                 <path d="M12 5v14M5 12h14" />
               </svg>
-              <span>New chat</span>
+              <span>{t.newChat}</span>
             </button>
           )}
           <button type="button" className="glass-close-btn" onClick={onClose} aria-label="Close voice mode">
@@ -300,16 +300,16 @@ export function VoiceChatOverlay({
 
         {voiceState !== 'listening' && voiceState === 'ready' && (
           <div className="glass-confirm-card" role="region" aria-labelledby="glass-confirm-title">
-            {heardTranscript && <p style={{ fontSize: 12, marginBottom: 6 }}>You said: “{heardTranscript}”</p>}
+            {heardTranscript && <p style={{ fontSize: 12, marginBottom: 6 }}>{t.youSaidPrefix} “{heardTranscript}”</p>}
             <h2 id="glass-confirm-title">{readbackText}</h2>
             <div className="glass-confirm-actions">
               <button type="button" className="button button-primary" onClick={onConfirm} aria-label={t.yes}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>
                 <span>{t.yes}</span>
               </button>
-              <button type="button" className="button button-secondary" onClick={onRetry} aria-label="Retry">
+              <button type="button" className="button button-secondary" onClick={onRetry} aria-label={t.retry}>
                 <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></svg>
-                <span>Retry</span>
+                <span>{t.retry}</span>
               </button>
               <button type="button" className="button button-quiet" onClick={onCancel} aria-label={t.cancel}>
                 <span>{t.cancel}</span>
@@ -372,7 +372,7 @@ export function VoiceChatOverlay({
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round">
                   <path d="M20 6 9 17l-5-5" />
                 </svg>
-                <span>Done</span>
+                <span>{t.done}</span>
               </button>
               <button
                 type="button"

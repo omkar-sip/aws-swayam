@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CameraMode } from '../store/appStore'
+import { getMessages, type Locale } from '../lib/i18n'
 import { useProfileStore } from '../store/profileStore'
 import { analyzeDocument, type DocumentAnalysisResult } from '../lib/workflows'
 import { prepareImageForAnalysis } from '../lib/imagePrecheck'
@@ -21,33 +22,7 @@ type Props = {
   onClose: () => void
 }
 
-const modeConfig: Record<CameraMode, { eyebrow: string; title: string; cta: string; emptyHint: string }> = {
-  food: {
-    eyebrow: 'FOOD LABEL CHECK',
-    title: 'Food Label Safety',
-    cta: 'Check food label',
-    emptyHint: 'Tap Check food label to verify if it is safe to consume.',
-  },
-  prescription: {
-    eyebrow: 'PRESCRIPTION READER',
-    title: 'Prescription Summary',
-    cta: 'Read prescription',
-    emptyHint: 'Tap Read prescription to list medicines and timings.',
-  },
-  lab: {
-    eyebrow: 'LAB REPORT SUMMARIZER',
-    title: 'Lab Report Summary',
-    cta: 'Summarize report',
-    emptyHint: 'Tap Summarize report to highlight key values.',
-  },
-}
-
-const langOptions = [
-  { code: 'en', label: 'English' },
-  { code: 'hi', label: 'हिन्दी' },
-  { code: 'mr', label: 'मराठी' },
-  { code: 'kn', label: 'ಕನ್ನಡ' },
-] as const
+const locales = ['en', 'hi', 'mr', 'kn'] as const
 
 export default function DocumentAnalysisModal({
   mode,
@@ -60,9 +35,43 @@ export default function DocumentAnalysisModal({
 }: Props) {
   const profileConditions = useProfileStore((s) => s.healthConditions)
   const profileAllergies = useProfileStore((s) => s.allergies)
-  const [selectedLocale, setSelectedLocale] = useState(() =>
-    langOptions.some((l) => l.code === locale) ? locale : 'en',
-  )
+
+  // Always derive selectedLocale from the app-level locale prop so the user's
+  // language preference takes effect immediately — no manual override needed.
+  const safeLocale: Locale = (locales as readonly string[]).includes(locale)
+    ? (locale as Locale)
+    : 'en'
+
+  const [selectedLocale, setSelectedLocale] = useState<Locale>(safeLocale)
+
+  // Keep in sync whenever the user switches language in the app sidebar
+  useEffect(() => {
+    setSelectedLocale(safeLocale)
+  }, [safeLocale])
+
+  const t = getMessages(selectedLocale)
+
+  const modeConfig: Record<CameraMode, { eyebrow: string; title: string; cta: string; emptyHint: string }> = {
+    food: {
+      eyebrow: t.camEyebrowFood,
+      title:   t.camTitleFood,
+      cta:     t.camCtaFood,
+      emptyHint: t.camEmptyFood,
+    },
+    prescription: {
+      eyebrow: t.camEyebrowPrescription,
+      title:   t.camTitlePrescriptionModal,
+      cta:     t.camCtaPrescription,
+      emptyHint: t.camEmptyPrescription,
+    },
+    lab: {
+      eyebrow: t.camEyebrowLab,
+      title:   t.camTitleLabModal,
+      cta:     t.camCtaLab,
+      emptyHint: t.camEmptyLab,
+    },
+  }
+
   const [productName, setProductName] = useState('')
   const [allergies, setAllergies] = useState(profileAllergies)
   const [conditions, setConditions] = useState(profileConditions)
@@ -159,7 +168,7 @@ export default function DocumentAnalysisModal({
         </header>
 
         <div className="doc-modal-grid">
-          {/* Left panel: Large photo preview + screening animation + minimal inputs */}
+          {/* Left panel */}
           <div className="doc-panel">
             {activePhoto && (
               <div className={`doc-preview-stage ${busy ? 'is-scanning' : ''}`} aria-label="Captured photo preview">
@@ -167,7 +176,7 @@ export default function DocumentAnalysisModal({
                 {busy && (
                   <div className="doc-scan-overlay" aria-hidden="true">
                     <div className="doc-scan-beam" />
-                    <span className="doc-scan-status">Scanning…</span>
+                    <span className="doc-scan-status">{t.camScanning}</span>
                   </div>
                 )}
                 {!busy && !result && (
@@ -219,27 +228,27 @@ export default function DocumentAnalysisModal({
             {!result && mode === 'food' && (
               <>
                 <label className="doc-field">
-                  <span>Product (optional)</span>
+                  <span>{t.camProductLabel}</span>
                   <input
                     value={productName}
                     onChange={(e) => setProductName(e.target.value)}
-                    placeholder="e.g. Mango drink"
+                    placeholder={t.camProductPlaceholder}
                   />
                 </label>
                 <label className="doc-field">
-                  <span>Allergies</span>
+                  <span>{t.camAllergiesLabel}</span>
                   <input
                     value={allergies}
                     onChange={(e) => setAllergies(e.target.value)}
-                    placeholder="e.g. nuts, gluten, dairy"
+                    placeholder={t.camAllergiesPlaceholder}
                   />
                 </label>
                 <label className="doc-field">
-                  <span>Conditions</span>
+                  <span>{t.camConditionsLabel}</span>
                   <input
                     value={conditions}
                     onChange={(e) => setConditions(e.target.value)}
-                    placeholder="e.g. diabetes, BP"
+                    placeholder={t.camConditionsPlaceholder}
                   />
                 </label>
               </>
@@ -247,29 +256,13 @@ export default function DocumentAnalysisModal({
 
             {!result && mode === 'prescription' && (
               <label className="doc-field">
-                <span>Notes (optional)</span>
+                <span>{t.camNotesLabel}</span>
                 <input
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  placeholder="e.g. morning medicines"
+                  placeholder={t.camNotesPlaceholder}
                 />
               </label>
-            )}
-
-            {!result && (
-              <div className="doc-lang-row" role="group" aria-label="Voice & output language">
-                {langOptions.map((lang) => (
-                  <button
-                    key={lang.code}
-                    type="button"
-                    className={`doc-lang-pill ${selectedLocale === lang.code ? 'is-active' : ''}`}
-                    onClick={() => setSelectedLocale(lang.code)}
-                    disabled={busy}
-                  >
-                    {lang.label}
-                  </button>
-                ))}
-              </div>
             )}
 
             {error && <p className="doc-error" role="alert">{error}</p>}
@@ -282,29 +275,29 @@ export default function DocumentAnalysisModal({
                   onClick={() => void handleAnalyze()}
                   disabled={busy || photos.length === 0}
                 >
-                  {busy ? 'Analyzing…' : cfg.cta}
+                  {busy ? t.camAnalyzing : cfg.cta}
                 </button>
                 <button type="button" className="doc-reset-btn" onClick={handleReset} disabled={busy}>
-                  Reset
+                  {t.camReset}
                 </button>
               </div>
             ) : (
               <div className="doc-actions">
                 <button type="button" className="doc-reset-btn" onClick={() => setResult(null)}>
-                  ← Back
+                  {t.camBack}
                 </button>
               </div>
             )}
 
-            <p className="doc-disclaimer">AI-generated. Not medical advice.</p>
+            <p className="doc-disclaimer">{t.camAiDisclaimer}</p>
           </div>
 
-          {/* Right panel: Minimal Result */}
+          {/* Right panel: Result */}
           <div className="doc-panel doc-result-panel">
             {!result ? (
               <div className="doc-empty-result">
-                <span className="doc-scan-badge">Scan</span>
-                <strong>{busy ? 'Reading photo…' : 'Ready to analyze'}</strong>
+                <span className="doc-scan-badge">{t.camScanBadge}</span>
+                <strong>{busy ? t.camReadingPhoto : t.camReadyToAnalyze}</strong>
                 <p>{cfg.emptyHint}</p>
               </div>
             ) : (
@@ -319,7 +312,7 @@ export default function DocumentAnalysisModal({
                       className={`doc-speak-btn ${speaking ? 'is-speaking' : ''}`}
                       onClick={() => (speaking ? stopAudio() : playSarvamAudio(result.audioBase64))}
                     >
-                      {speaking ? '⏹ Stop' : '🔊 Listen'}
+                      {speaking ? t.camStopBtn : t.camListenBtn}
                     </button>
                   )}
                 </div>
@@ -333,7 +326,7 @@ export default function DocumentAnalysisModal({
                 )}
                 {mode === 'prescription' && result.isValid && result.alternatives && result.alternatives.length > 0 && (
                   <div className="doc-alternatives">
-                    <h3>Cheaper alternatives</h3>
+                    <h3>{t.camCheaperAlternatives}</h3>
                     {result.alternatives.map((group) => (
                       <div key={group.medicineName} className="doc-alt-group">
                         <strong>{group.medicineName}</strong>
@@ -355,7 +348,7 @@ export default function DocumentAnalysisModal({
                         )}
                       </div>
                     ))}
-                    <p className="doc-alt-note">Informational only — ask your doctor or pharmacist before switching.</p>
+                    <p className="doc-alt-note">{t.camAlternativesDisclaimer}</p>
                   </div>
                 )}
                 {result.uncertainNotes && (
