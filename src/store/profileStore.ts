@@ -78,7 +78,32 @@ export interface Activity {
   id: string
   name: string
   duration: string
-  videoPlaceholder: boolean // will be animated video later
+  mediaUrl?: string
+  steps?: string[]
+  videoPlaceholder: boolean
+}
+
+export function parseDurationSeconds(duration: string): number {
+  const trimmed = duration.trim()
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/)
+  if (match) {
+    const mins = Number(match[1])
+    const secs = Number(match[2])
+    const total = mins * 60 + secs
+    return total > 0 ? total : 30
+  }
+  const numeric = Number(trimmed)
+  if (Number.isFinite(numeric) && numeric > 0) {
+    return Math.round(numeric)
+  }
+  return 30
+}
+
+export function formatDurationSeconds(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds))
+  const mins = Math.floor(clamped / 60)
+  const secs = clamped % 60
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`
 }
 
 export interface NotificationSettings {
@@ -166,11 +191,54 @@ const initialDemoData = {
   repeatInstructions: true,
 
   activities: [
-    { id: 'a1', name: 'Cross-Body Shoulder Stretch', duration: '00:30', videoPlaceholder: true },
-    { id: 'a2', name: 'Elbow Rotations', duration: '00:30', videoPlaceholder: true },
-    { id: 'a3', name: 'Alternating Side Bends', duration: '00:30', videoPlaceholder: true },
-    { id: 'a4', name: 'Gentle Neck Rolls', duration: '00:20', videoPlaceholder: true },
-    { id: 'a5', name: 'Seated Leg Raises', duration: '00:30', videoPlaceholder: true },
+    {
+      id: 'a1',
+      name: 'Seated Belly Breathing',
+      duration: '00:30',
+      mediaUrl: '/activities/seated-belly-breathing.gif',
+      steps: [
+        'Sit upright, eyes closed.',
+        'Place hands on belly.',
+        'Inhale slowly, exhale gently.',
+      ],
+      videoPlaceholder: false,
+    },
+    {
+      id: 'a2',
+      name: 'Seated Overhead Arm Raises',
+      duration: '00:30',
+      mediaUrl: '/activities/seated-overhead-arm-raises.gif',
+      steps: [
+        'Sit tall, arms down.',
+        'Raise arms wide overhead.',
+        'Lower slowly to sides.',
+      ],
+      videoPlaceholder: false,
+    },
+    {
+      id: 'a3',
+      name: 'Chair-Supported Calf Raises',
+      duration: '00:30',
+      mediaUrl: '/activities/chair-supported-calf-raises.gif',
+      steps: [
+        'Stand behind chair, hold back.',
+        'Lift heels onto toes.',
+        'Lower heels slowly down.',
+      ],
+      videoPlaceholder: false,
+    },
+    {
+      id: 'a4',
+      name: 'Chair Sit-to-Stand',
+      duration: '00:30',
+      mediaUrl: '/activities/chair-sit-to-stand.gif',
+      steps: [
+        'Sit forward, hands on thighs.',
+        'Lean forward and stand tall.',
+        'Bend knees slowly to sit.',
+      ],
+      videoPlaceholder: false,
+    },
   ],
 
   notifications: {

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { useProfileStore } from './profileStore'
+import { formatDurationSeconds, parseDurationSeconds, useProfileStore } from './profileStore'
 
 describe('profileStore editability', () => {
   beforeEach(() => {
@@ -84,8 +84,15 @@ describe('profileStore editability', () => {
     expect(state.guardians.find((g) => g.name === 'Meera')?.connected).toBe(false)
   })
 
-  it('reorders, adds, and removes activities', () => {
+  it('ships four exercises backed by looping .gif demos with steps and reorders, adds, and removes activities', () => {
     const store = useProfileStore.getState()
+    expect(store.activities).toHaveLength(4)
+    expect(
+      store.activities.every(
+        (a) => a.mediaUrl?.endsWith('.gif') && !a.videoPlaceholder && (a.steps?.length ?? 0) >= 3,
+      ),
+    ).toBe(true)
+
     const firstId = useProfileStore.getState().activities[0].id
     store.moveActivity(firstId, 'down')
     expect(useProfileStore.getState().activities[1].id).toBe(firstId)
@@ -93,9 +100,19 @@ describe('profileStore editability', () => {
     store.addActivity('Wrist Circles', '00:25')
     const added = useProfileStore.getState().activities.find((a) => a.name === 'Wrist Circles')
     expect(added?.duration).toBe('00:25')
+    expect(added?.videoPlaceholder).toBe(true)
     if (added) {
       store.removeActivity(added.id)
       expect(useProfileStore.getState().activities.some((a) => a.id === added.id)).toBe(false)
     }
+  })
+
+  it('parses and formats exercise timer durations', () => {
+    expect(parseDurationSeconds('00:30')).toBe(30)
+    expect(parseDurationSeconds('01:15')).toBe(75)
+    expect(parseDurationSeconds('45')).toBe(45)
+    expect(parseDurationSeconds('')).toBe(30)
+    expect(formatDurationSeconds(75)).toBe('01:15')
+    expect(formatDurationSeconds(0)).toBe('00:00')
   })
 })

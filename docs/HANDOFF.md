@@ -68,3 +68,8 @@
 - Final G2 Functions revision deployed: 13 active Functions in `asia-south1`.
 - Verified behavior: unauthorized guardians are denied check-ins, documents, transcripts and private document storage; revoked scopes are denied; server notification authorization fails closed for revoked/malformed grants.
 - G2 is not formally approved yet because App Check registration/enforcement, authenticated live synthetic-account smoke, privacy/safety approval of retention values, and Artifact Registry cleanup approval require project-owner action.
+
+## Profile Activities looping GIF & steps update - 2026-11-26 07:18 IST
+
+- Converted the 4 uploaded `.mp4` exercise videos into infinitely looping (`loop=0`) `.gif` files in `public/activities/`: `seated-belly-breathing.gif`, `seated-overhead-arm-raises.gif`, `chair-supported-calf-raises.gif`, and `chair-sit-to-stand.gif` (and removed the temporary static `.webp` files).
+- Updated `src/store/profileStore.ts`, `src/components/ProfilePage.tsx`, `src/components/profilePage.css`, and `src/store/profileStore.test.ts` with concise 3-step instructions per exercise and an exercise countdown timer modal (`Are you ready?` → `3`, `2`, `1` → `00:30` countdown with Pause/Resume, Restart, progress bar, and completion state) that starts when the user taps **Start** or selects an exercise.

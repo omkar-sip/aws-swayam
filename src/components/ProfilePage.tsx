@@ -21,7 +21,10 @@ import {
 import TelegramGuardianCard from './TelegramGuardianCard'
 import GuardianReminderDashboard from './GuardianReminderDashboard'
 import {
+  formatDurationSeconds,
+  parseDurationSeconds,
   useProfileStore,
+  type Activity,
   type InteractionMode,
   type ProfileSection,
   type Reminder,
@@ -1425,12 +1428,78 @@ function AccessibilitySection({ setLocale, embedded = false }: { setLocale: (l: 
 /* ═══════════════════════════════════════════════════════════
    J. ACTIVITIES & EXERCISES
    ═══════════════════════════════════════════════════════════ */
+type ExerciseTimerPhase = 'ready' | 'countdown' | 'running' | 'paused' | 'done'
+
 function ActivitiesSection() {
   const t = useT()
   const { activities, addActivity, moveActivity, removeActivity } = useProfileStore()
   const [editing, setEditing] = useState(false)
   const [name, setName] = useState('')
   const [duration, setDuration] = useState('00:30')
+  const [activeId, setActiveId] = useState<string | null>(null)
+  const [totalSeconds, setTotalSeconds] = useState(30)
+  const [remainingSeconds, setRemainingSeconds] = useState(30)
+  const [prepCount, setPrepCount] = useState(3)
+  const [timerPhase, setTimerPhase] = useState<ExerciseTimerPhase>('ready')
+
+  const activeActivity = activeId ? activities.find((item) => item.id === activeId) ?? null : null
+
+  useEffect(() => {
+    if (!activeId) return
+    if (timerPhase === 'ready') {
+      const id = window.setTimeout(() => {
+        setPrepCount(3)
+        setTimerPhase('countdown')
+      }, 1000)
+      return () => window.clearTimeout(id)
+    }
+    if (timerPhase === 'countdown') {
+      const id = window.setTimeout(() => {
+        if (prepCount <= 1) {
+          setTimerPhase('running')
+        } else {
+          setPrepCount(prepCount - 1)
+        }
+      }, 1000)
+      return () => window.clearTimeout(id)
+    }
+    if (timerPhase === 'running') {
+      const id = window.setTimeout(() => {
+        if (remainingSeconds <= 1) {
+          setRemainingSeconds(0)
+          setTimerPhase('done')
+        } else {
+          setRemainingSeconds(remainingSeconds - 1)
+        }
+      }, 1000)
+      return () => window.clearTimeout(id)
+    }
+  }, [activeId, timerPhase, prepCount, remainingSeconds])
+
+  function startExercise(activity: Activity) {
+    const secs = parseDurationSeconds(activity.duration)
+    setActiveId(activity.id)
+    setTotalSeconds(secs)
+    setRemainingSeconds(secs)
+    setPrepCount(3)
+    setTimerPhase('ready')
+  }
+
+  function closeExercise() {
+    setTimerPhase('paused')
+    setActiveId(null)
+  }
+
+  function restartTimer() {
+    setRemainingSeconds(totalSeconds)
+    setPrepCount(3)
+    setTimerPhase('ready')
+  }
+
+  function skipPrep() {
+    setRemainingSeconds(totalSeconds)
+    setTimerPhase('running')
+  }
 
   function handleAdd(event: React.FormEvent) {
     event.preventDefault()
@@ -1440,6 +1509,8 @@ function ActivitiesSection() {
     setDuration('00:30')
   }
 
+  const progressPct = totalSeconds > 0 ? Math.round(((totalSeconds - remainingSeconds) / totalSeconds) * 100) : 100
+
   return (
     <div className="pp-detail-section">
       <div className="pp-activities-header">
@@ -1448,27 +1519,59 @@ function ActivitiesSection() {
           {editing ? t.done : t.editArrow}
         </button>
       </div>
-      <p className="pp-detail-desc">{t.activitiesDesc}</p>
+      <p className="pp-detail-desc">Tap Start to follow along with the timer.</p>
       <div className="pp-activity-list">
         {activities.map((a, idx) => (
           <div className="pp-activity-card" key={a.id}>
-            <div className="pp-activity-thumb">
-              <div className="pp-activity-placeholder">
-                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <polygon points="5 3 19 12 5 21 5 3" />
-                </svg>
-              </div>
+            <div className="pp-activity-top">
+              <button
+                type="button"
+                className="pp-activity-trigger"
+                onClick={() => startExercise(a)}
+                aria-label={`Start ${translateData(t, a.name)}`}
+              >
+                <div className="pp-activity-thumb">
+                  {a.mediaUrl ? (
+                    <img
+                      className="pp-activity-media"
+                      src={a.mediaUrl}
+                      alt={`${translateData(t, a.name)} demonstration`}
+                    />
+                  ) : (
+                    <div className="pp-activity-placeholder">
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polygon points="5 3 19 12 5 21 5 3" />
+                      </svg>
+                    </div>
+                  )}
+                </div>
+                <div className="pp-activity-info">
+                  <strong>{translateData(t, a.name)}</strong>
+                  <small>{a.duration}</small>
+                </div>
+              </button>
+              {editing ? (
+                <div className="pp-activity-actions">
+                  <button type="button" className="pp-mini-btn" aria-label={`Move ${a.name} up`} disabled={idx === 0} onClick={() => moveActivity(a.id, 'up')}>↑</button>
+                  <button type="button" className="pp-mini-btn" aria-label={`Move ${a.name} down`} disabled={idx === activities.length - 1} onClick={() => moveActivity(a.id, 'down')}>↓</button>
+                  <button type="button" className="pp-mini-btn pp-text-danger" aria-label={`Remove ${a.name}`} onClick={() => removeActivity(a.id)}>×</button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="pp-activity-start-btn"
+                  onClick={() => startExercise(a)}
+                >
+                  Start
+                </button>
+              )}
             </div>
-            <div className="pp-activity-info">
-              <strong>{translateData(t, a.name)}</strong>
-              <small>{a.duration}</small>
-            </div>
-            {editing && (
-              <div className="pp-activity-actions">
-                <button type="button" className="pp-mini-btn" aria-label={`Move ${a.name} up`} disabled={idx === 0} onClick={() => moveActivity(a.id, 'up')}>↑</button>
-                <button type="button" className="pp-mini-btn" aria-label={`Move ${a.name} down`} disabled={idx === activities.length - 1} onClick={() => moveActivity(a.id, 'down')}>↓</button>
-                <button type="button" className="pp-mini-btn pp-text-danger" aria-label={`Remove ${a.name}`} onClick={() => removeActivity(a.id)}>×</button>
-              </div>
+            {a.steps && a.steps.length > 0 && (
+              <ol className="pp-activity-steps">
+                {a.steps.map((step, stepIdx) => (
+                  <li key={stepIdx}>{step}</li>
+                ))}
+              </ol>
             )}
           </div>
         ))}
@@ -1489,6 +1592,109 @@ function ActivitiesSection() {
           </div>
           <button type="submit" className="pp-action-btn">{t.addActivity}</button>
         </form>
+      )}
+
+      {activeActivity && (
+        <div
+          className="pp-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pp-activity-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeExercise()
+          }}
+        >
+          <div className="pp-modal-card pp-activity-modal">
+            <div className="pp-modal-header">
+              <strong id="pp-activity-modal-title">{translateData(t, activeActivity.name)}</strong>
+              <button
+                type="button"
+                className="pp-modal-close"
+                aria-label="Close exercise timer"
+                onClick={closeExercise}
+              >
+                ×
+              </button>
+            </div>
+            {activeActivity.mediaUrl && (
+              <div className="pp-activity-modal-stage">
+                <img
+                  className="pp-activity-modal-media"
+                  src={activeActivity.mediaUrl}
+                  alt={`${activeActivity.name} demonstration`}
+                />
+              </div>
+            )}
+
+            <div className="pp-timer-box" aria-live="polite">
+              <div className="pp-timer-row">
+                <span className={`pp-timer-readout ${timerPhase === 'ready' ? 'is-prep' : timerPhase === 'countdown' ? 'is-countdown' : ''}`}>
+                  {timerPhase === 'ready'
+                    ? 'Are you ready?'
+                    : timerPhase === 'countdown'
+                      ? prepCount
+                      : formatDurationSeconds(remainingSeconds)}
+                </span>
+                <span className="pp-timer-status">
+                  {timerPhase === 'ready'
+                    ? 'Get into position'
+                    : timerPhase === 'countdown'
+                      ? 'Starting in…'
+                      : timerPhase === 'done'
+                        ? 'Done! Well done.'
+                        : timerPhase === 'running'
+                          ? 'In progress'
+                          : 'Paused'}
+                </span>
+              </div>
+              <div className="pp-timer-track" aria-hidden="true">
+                <div
+                  className="pp-timer-fill"
+                  style={{
+                    width: `${timerPhase === 'ready' || timerPhase === 'countdown' ? 0 : progressPct}%`,
+                  }}
+                />
+              </div>
+              <div className="pp-action-row">
+                {(timerPhase === 'ready' || timerPhase === 'countdown') && (
+                  <button type="button" className="pp-action-btn" onClick={skipPrep}>
+                    Start now
+                  </button>
+                )}
+                {(timerPhase === 'running' || timerPhase === 'paused') && (
+                  <>
+                    <button
+                      type="button"
+                      className="pp-action-btn"
+                      onClick={() => setTimerPhase((p) => (p === 'running' ? 'paused' : 'running'))}
+                    >
+                      {timerPhase === 'running' ? 'Pause' : 'Resume'}
+                    </button>
+                    <button type="button" className="pp-action-btn pp-action-secondary" onClick={restartTimer}>
+                      Restart
+                    </button>
+                  </>
+                )}
+                {timerPhase === 'done' && (
+                  <button type="button" className="pp-action-btn" onClick={restartTimer}>
+                    Do again
+                  </button>
+                )}
+                <button type="button" className="pp-action-btn pp-action-secondary" onClick={closeExercise}>
+                  Close
+                </button>
+              </div>
+            </div>
+
+            {activeActivity.steps && activeActivity.steps.length > 0 && (
+              <ol className="pp-activity-steps pp-activity-steps-modal">
+                {activeActivity.steps.map((step, stepIdx) => (
+                  <li key={stepIdx}>{step}</li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </div>
       )}
     </div>
   )

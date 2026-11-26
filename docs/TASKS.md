@@ -38,4 +38,5 @@ SW-107 label follow-up (2026-11-25): final requested names are Prescription, Lab
 - **G3:** real voice/check-in vertical slice passes confirmation and language test corpus.
 
 The Phase 2 implementation is complete and deployed to the testing project. G2 approval is still pending the five project-owner actions in `docs/PHASE2_EXIT_CHECKLIST.md`; the workspace must not advance to G3 until those actions pass.
-l
+
+Profile Activities follow-up (2026-11-26): converted the 4 exercise `.mp4` videos to looping `.gif` files in `public/activities/`, shortened step copy, and added an `Are you ready?` → `3, 2, 1` → `00:30` exercise countdown timer started from each activity card.
