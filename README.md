@@ -1,49 +1,158 @@
-# Swayam — Caring Voice Companion for Older Adults
+<p align="center">
+  <img src="./assets/swayam-header.jpg" alt="Swayam — Caring Voice Companion for Indian Elders & Families" width="100%" />
+</p>
 
-Swayam is a mobile-first React + Vite + TypeScript PWA designed for older adults and trusted guardians in India. It provides voice-first daily check-ins, prescription/food-label/lab-report camera capture, 6-category reminders, multilingual support (English, Hindi, Marathi, Kannada), and senior-controlled guardian sharing.
+<p align="center">
+  <a href="https://main.d3fbf274l3g34n.amplifyapp.com"><img src="https://img.shields.io/badge/Live%20Prototype-AWS%20Amplify-FF9900?style=for-the-badge&logo=awsamplify&logoColor=white" alt="Live Prototype on AWS Amplify" /></a>
+  <a href="https://github.com/omkar-sip/aws-swayam"><img src="https://img.shields.io/badge/Code-GitHub%20Repo-181717?style=for-the-badge&logo=github&logoColor=white" alt="GitHub Repository" /></a>
+  <img src="https://img.shields.io/badge/React%20%2B%20Vite-TypeScript-005685?style=for-the-badge&logo=react&logoColor=white" alt="React + Vite + TypeScript" />
+  <img src="https://img.shields.io/badge/Languages-EN%20%7C%20HI%20%7C%20MR%20%7C%20KN-0F766E?style=for-the-badge" alt="Multilingual EN HI MR KN" />
+  <img src="https://img.shields.io/badge/Region-asia--south1%20%2B%20AWS%20Free%20Tier-232F3E?style=for-the-badge" alt="AWS Free Tier & asia-south1" />
+</p>
 
-> **Safety boundary:** Swayam is an assistive companion only. It does not diagnose medical conditions, modify prescriptions, substitute medicines, or make autonomous purchases.
+<p align="center">
+  <strong>A calm, voice-first assistive companion built for Indian elders and trusted family guardians.</strong><br />
+  <a href="https://main.d3fbf274l3g34n.amplifyapp.com">Live App</a> ·
+  <a href="#idea-brief">Idea Brief</a> ·
+  <a href="#build-summary-aws-free-tier">AWS Build Summary</a> ·
+  <a href="#demo-video--3-minutes">Demo Video</a> ·
+  <a href="./AWS_DEPLOYMENT.md">AWS Deployment Guide</a> ·
+  <a href="./SUBMISSION_CHECKLIST.md">Submission Checklist</a>
+</p>
 
-## Architecture Overview
+---
 
-- **Frontend:** React, TypeScript, Vite, Zustand (`src/`), deployed to **AWS Amplify Hosting** (`dist/`).
-- **Auth & Data:** Firebase Authentication, Cloud Firestore, Firebase Storage, and Firebase Cloud Functions v2 (`asia-south1`, `functions/`).
-- **Navigation:** Three primary bottom tabs (**Home**, **Camera**, **Profile**) with SPA deep-route support for `/`, `/camera`, `/profile`, `/guardian`, `/reminders`, `/telegram`, and `/onboarding`.
-- **Optional AWS S3 Upload Prep Adapter:** `src/lib/awsUploadService.js` provides an isolated pre-signed S3 upload preparation contract for future private `prescription`, `food`, and `lab` image uploads (with mock fallback and zero frontend credentials).
+## Live Prototype
 
-## Quick Start (Local Development)
+- **AWS Amplify Live URL:** https://main.d3fbf274l3g34n.amplifyapp.com *(hosted on AWS Free Tier, auto-deployed from `main` via [`amplify.yml`](./amplify.yml))*
+- **Code Repository:** https://github.com/omkar-sip/aws-swayam
+- **SPA Deep-Link Support:** `/`, `/camera`, `/profile`, `/guardian`, `/reminders`, `/telegram`, `/onboarding`
 
-1. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-2. **Configure environment variables:**
-   Copy `.env.example` to `.env.local` and fill in your Firebase Web App values (`VITE_FIREBASE_*`). Never commit `.env.local`.
-3. **Start the dev server:**
-   ```bash
-   npm run dev
-   ```
-4. **Typecheck, test, and build:**
-   ```bash
-   npm run typecheck
-   npm run test
-   npm run build
-   ```
+> **Safety & Clinical Guardrail:** Swayam is an assistive wellness & coordination companion only. It **never** diagnoses conditions, alters prescriptions, substitutes medicines, or makes autonomous purchases. Every consequential action requires explicit user confirmation, and guardian data access is **off by default, scoped, and revocable**.
 
-## Scripts
+---
+
+## Idea Brief
+
+### The Problem
+Millions of older adults in India manage daily medications, lab reports, packaged food labels, and health routines independently or while their adult children live in different cities. Mainstream consumer apps are built around dense English-only forms, tiny touch targets, and confusing dashboards—leading to skipped routines, misread labels, reluctance to use technology, and constant family anxiety.
+
+### Who It's For
+- **Indian Elders (60+):** Seniors comfortable speaking in **English, Hindi (`हिन्दी`), Marathi (`मराठी`), or Kannada (`ಕನ್ನಡ`)** who need a single, calm, large-text interface with voice guidance and zero clutter.
+- **Trusted Family Guardians:** Adult children or caregivers who want timely check-in summaries, reminder escalations, and urgent SOS notifications—without invading an elder's privacy.
+
+### How Swayam Works
+Swayam intentionally keeps navigation to **three primary destinations** (**Home**, **Camera**, **Profile**) and launches an automatic **Take a tour** guided walkthrough right after sign-in:
+
+1. **Voice-First Companion (`Home`):** Tap the 3D iridescent voice orb (or use wake-word / typed fallback) to converse naturally, log daily check-ins, or request reminders—with an explicit **Yes / Change / Cancel** confirmation card before anything is saved.
+2. **Smart Document Camera (`Camera`):** Full-screen camera with three focused modes—**Prescription**, **Label Analyzer (Food)**, and **Lab Report**—featuring image pre-checks, plain-language explanations, voice playback, and explicit non-diagnostic uncertainty notes.
+3. **Routine, Wellness & Consent-First Care (`Profile`):**
+   - **6-Category Reminder Engine:** Hydration, Meals, Medication, Activity, Appointments & Events, and Sleep—with `Completed`, `Not Completed`, and `Remind Later` (15-min snooze) responses.
+   - **Guided Activities:** 4 senior-friendly exercises backed by looping `.gif` demonstrations, 3-step instructions, and a `3-2-1` → `00:30` countdown timer.
+   - **Consent-First Guardian Sharing:** Seniors generate scoped, expiring, revocable one-time invite codes (`checkins`, `reminders`, `documents`, `transcripts`) and can link **Telegram YES/NO Guardian Alerts** or trigger **Urgent Help (SOS)**.
+
+### Impact
+- **Language & Digital Inclusion:** Removes English-only literacy barriers with full UI, voice, and guided tour localization across **EN, HI, MR, and KN**.
+- **Dignity-Preserving Care:** Shifts family coordination from passive surveillance to **senior-controlled, revocable consent** enforced server-side.
+- **Why Most Indian Households Need It:** Nearly every Indian family supports aging parents or grandparents juggling prescriptions and daily routines; Swayam makes everyday care effortless for elders and reassuring for families.
+
+---
+
+## Build Summary (AWS Free Tier)
+
+### AWS Services Used & Why
+
+| Service / Component | Tier | Role in Swayam & Why Chosen |
+|---|---|---|
+| **AWS Amplify Hosting** | AWS Free Tier | Builds and hosts the React + Vite + TypeScript PWA (`dist/`) directly from GitHub `main` via [`amplify.yml`](./amplify.yml). Provides managed HTTPS, CloudFront global edge CDN delivery, branch-scoped `VITE_*` environment variables, and `200 (Rewrite)` SPA routing so refreshes on `/guardian`, `/reminders`, `/telegram`, and `/onboarding` never 404. |
+| **Amazon S3 (Upload Prep Adapter)** | AWS Free Tier Ready | [`src/lib/awsUploadService.js`](./src/lib/awsUploadService.js) provides a cleanly isolated private S3 upload preparation contract for future `prescription`, `food`, and `lab` image uploads—generating sanitized `private/uploads/{userId}/{category}/...` keys, enforcing `image/jpeg` / `image/png` / `image/webp` and 10 MB limits, attaching `AES256` server-side encryption headers, and calling a backend pre-signed `PUT` URL endpoint (`VITE_AWS_PRESIGN_ENDPOINT`) with deterministic mock fallback and **zero AWS credentials in frontend code**. |
+| **Firebase Auth, Cloud Firestore & Cloud Functions v2 (`asia-south1`)** | Supporting Backend | Handles multi-provider identity (Google, Email/Password, Phone OTP), trusted custom-claim role provisioning (`senior` / `guardian`), deny-by-default consent-scoped security rules, voice orchestration, document explanation, and Telegram YES/NO notifications seamlessly from the live AWS Amplify origin. |
+
+### System Architecture
+
+```mermaid
+flowchart LR
+    U["Indian Senior / Guardian<br/>(Mobile & Desktop PWA)"] -->|HTTPS| AMP["AWS Amplify Hosting<br/>(CloudFront CDN + SPA 200 Rewrite)"]
+    AMP -->|Serves React + Vite + Zustand| U
+    U -->|Auth & Authorized Origin| FBA["Firebase Authentication<br/>(Google / Email / Phone)"]
+    U -->|Scoped Reads & Writes| FDB["Cloud Firestore & Storage<br/>(Consent-Enforced Rules)"]
+    U -->|Callable Workflows| FCF["Cloud Functions v2 (asia-south1)<br/>Voice · Camera · Reminders · SOS · Telegram"]
+    U -.->|Future Private Image Upload Prep| S3A["awsUploadService.js<br/>(Pre-signed PUT Adapter)"]
+    S3A -.->|Server-Signed URL| S3["Amazon S3 Private Bucket<br/>(AES256 / Block Public Access)"]
+```
+
+---
+
+## Demo Video (< 3 Minutes)
+
+- **Demo Video Link:** *(Add your `< 3 min` YouTube / Loom / Drive link here before final submission — see [`SUBMISSION_CHECKLIST.md`](./SUBMISSION_CHECKLIST.md#5-demo-video-under-3-minutes) for the 2m55s shot-by-shot script)*
+- **What the Video Covers:**
+  1. **The Problem (0:00–0:25):** Everyday medication, report, and language barriers for Indian elders.
+  2. **Who It Helps (0:25–0:45):** Multilingual seniors (`EN/HI/MR/KN`) and distant family guardians.
+  3. **Live AWS Prototype Walkthrough (0:45–2:05):** Signing in at `https://main.d3fbf274l3g34n.amplifyapp.com`, automatic **Take a tour**, Voice Orb check-in, 3-mode Camera scan, 6-category Reminders + Activities timer, and Consent-First Guardian Sharing.
+  4. **Impact & Safety Guardrails (2:05–2:35):** Non-diagnostic safety boundaries and senior-revocable permissions.
+  5. **Why Every Indian Family Benefits (2:35–2:55):** Everyday dignity and peace of mind powered by AWS Free Tier.
+
+---
+
+## Key Features & Routes
+
+| Path | Destination | Description |
+|---|---|---|
+| `/` | Home | Greeting, 3D Voice Orb, typed fallback, quick actions, SOS, auto **Take a tour** after sign-in |
+| `/camera` | Camera | Full-screen rear camera with **Prescription**, **Label Analyzer**, and **Lab Report** modes |
+| `/profile` | Profile | Personal info, daily routine, wellness summary, guided looping-GIF activities, settings |
+| `/reminders` | Profile → Reminders | 6-category reminder manager with snooze and completion tracking |
+| `/guardian` | Profile → Family & Guardians | Scoped one-time guardian invite generator, revocation, and guardian dashboard |
+| `/telegram` | Profile → Telegram Alerts | Connect/disconnect YES/NO Telegram guardian alerts |
+| `/onboarding` | Auth / Role Onboarding | Sign-in and trusted `senior` / `guardian` role request flow |
+
+---
+
+## Local Development & Verification
+
+### Prerequisites
+- Node.js 20+ and npm
+
+### Setup
+```bash
+git clone https://github.com/omkar-sip/aws-swayam.git
+cd aws-swayam
+npm install
+cp .env.example .env.local
+```
+Fill in your Firebase Web App credentials (`VITE_FIREBASE_*`) inside `.env.local` (never commit `.env.local` or any server secrets).
+
+### Commands
 
 | Command | Purpose |
 |---|---|
 | `npm run dev` | Start Vite local development server |
-| `npm run build` | Run TypeScript project build (`tsc -b`) and Vite production bundle into `dist/` |
-| `npm run typecheck` | Run strict TypeScript check (`tsc -b --pretty false`) |
-| `npm run test` | Run Vitest unit test suite in `src/` |
-| `npm run preview` | Preview the built `dist/` bundle locally |
+| `npm run typecheck` | Run strict TypeScript project check (`tsc -b --pretty false`) |
+| `npm run test` | Run Vitest unit tests (`src/`) |
+| `npm run build` | Typecheck and build production bundle to `dist/` |
+| `npm run preview` | Preview the production `dist/` build locally |
 
-## Deployment & Submission Docs
+---
 
-- **AWS Amplify Hosting Guide:** [AWS_DEPLOYMENT.md](./AWS_DEPLOYMENT.md) *(auto-builds from `main` via `amplify.yml`; add your `*.amplifyapp.com` hostname to Firebase Authorized Domains)*
-- **Hackathon Submission Checklist:** [SUBMISSION_CHECKLIST.md](./SUBMISSION_CHECKLIST.md)
-- **Amplify Build Spec:** [amplify.yml](./amplify.yml)
-- **Environment Template:** [.env.example](./.env.example)
+## Project Structure
 
+```text
+├── amplify.yml                 # AWS Amplify Hosting build spec (dist/)
+├── assets/
+│   └── swayam-header.jpg       # Repository header banner
+├── public/                     # PWA manifest, icons, and looping exercise GIFs
+├── src/
+│   ├── App.tsx                 # Three-tab shell, auth gate, auto-tour, SPA route sync
+│   ├── components/             # VoiceOrb, CameraView, ProfilePage, AuthPanel, ConsentPanel, Telegram
+│   ├── lib/
+│   │   ├── awsUploadService.js # Isolated private S3 pre-signed upload preparation adapter
+│   │   ├── firebaseClient.ts   # Env-driven Firebase Web SDK initialization
+│   │   ├── routes.ts           # Deep-link path resolution (/guardian, /reminders, /telegram, /onboarding)
+│   │   ├── tour.ts             # Multilingual driver.js onboarding tour + per-user auto-start helper
+│   │   └── i18n.ts             # EN / HI / MR / KN dictionaries
+│   └── store/                  # Zustand stores (appStore, authStore, profileStore, consentStore)
+├── functions/                  # Firebase Cloud Functions v2 (asia-south1)
+├── AWS_DEPLOYMENT.md           # Step-by-step AWS Amplify + Firebase Authorized Domains guide
+└── SUBMISSION_CHECKLIST.md     # Complete hackathon submission & demo verification pack
+```
