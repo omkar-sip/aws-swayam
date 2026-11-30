@@ -89,6 +89,25 @@ flowchart LR
 
 ---
 
+## Screenshots
+
+| Onboarding & Multilingual Auth | Home Companion & Auto-Tour |
+|---|---|
+| ![Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) |
+| **Multilingual role onboarding** (`Senior` / `Guardian` across `EN`, `HI`, `MR`, `KN`). | **Home companion** with 3D Voice Orb, quick actions, SOS, and automatic **Take a tour**. |
+
+| Voice Agent Conversation Overlay | Smart Document Camera (3 Modes) |
+|---|---|
+| ![Voice Agent Overlay](./assets/screenshots/03-voice-agent-overlay.png) | ![Smart Document Camera](./assets/screenshots/04-smart-camera.png) |
+| **Voice-first interaction** with 3D reactive orb, waveform, and typed fallback. | **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. |
+
+| 6-Category Reminders Dashboard | Family, Guardian & Telegram Dashboard |
+|---|---|
+| ![Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) | ![Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
+| **Daily reminders** with one-tap `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing**, privacy boundary cards, and **Telegram YES/NO alerts**. |
+
+---
+
 ## Key Features & Routes
 
 | Path | Destination | Description |
@@ -134,7 +153,8 @@ Fill in your Firebase Web App credentials (`VITE_FIREBASE_*`) inside `.env.local
 ```text
 ├── amplify.yml                 # AWS Amplify Hosting build spec (dist/)
 ├── assets/
-│   └── swayam-header.jpg       # Repository header banner
+│   ├── swayam-header.jpg       # Repository header banner
+│   └── screenshots/            # App & dashboard screenshots (01–06)
 ├── public/                     # PWA manifest, icons, and looping exercise GIFs
 ├── src/
 │   ├── App.tsx                 # Three-tab shell, auth gate, auto-tour, SPA route sync
