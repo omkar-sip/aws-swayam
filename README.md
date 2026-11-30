@@ -42,7 +42,7 @@ Swayam is a mobile-first React + Vite + TypeScript PWA designed for older adults
 
 ## Deployment & Submission Docs
 
-- **AWS Amplify Hosting Guide:** [AWS_DEPLOYMENT.md](./AWS_DEPLOYMENT.md)
+- **AWS Amplify Hosting Guide:** [AWS_DEPLOYMENT.md](./AWS_DEPLOYMENT.md) *(auto-builds from `main` via `amplify.yml`; add your `*.amplifyapp.com` hostname to Firebase Authorized Domains)*
 - **Hackathon Submission Checklist:** [SUBMISSION_CHECKLIST.md](./SUBMISSION_CHECKLIST.md)
 - **Amplify Build Spec:** [amplify.yml](./amplify.yml)
 - **Environment Template:** [.env.example](./.env.example)
