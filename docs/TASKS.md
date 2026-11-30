@@ -40,3 +40,5 @@ SW-107 label follow-up (2026-11-25): final requested names are Prescription, Lab
 The Phase 2 implementation is complete and deployed to the testing project. G2 approval is still pending the five project-owner actions in `docs/PHASE2_EXIT_CHECKLIST.md`; the workspace must not advance to G3 until those actions pass.
 
 Profile Activities follow-up (2026-11-26): converted the 4 exercise `.mp4` videos to looping `.gif` files in `public/activities/`, shortened step copy, and added an `Are you ready?` → `3, 2, 1` → `00:30` exercise countdown timer started from each activity card.
+
+AWS Amplify Hosting preparation (2026-11-30): added `amplify.yml`, `README.md`, `AWS_DEPLOYMENT.md`, `SUBMISSION_CHECKLIST.md`, updated `.env.example`, added SPA route mapping (`src/lib/routes.ts`) for `/guardian`, `/reminders`, `/telegram`, `/onboarding`, and added isolated S3 upload preparation adapter (`src/lib/awsUploadService.js`). Pending owner console deployment and Firebase Authorized Domains update.

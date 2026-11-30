@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactNode } from 'react'
 import { useAppStore, type CameraMode } from '../store/appStore'
 import { getMessages } from '../lib/i18n'
 import DocumentAnalysisModal, { type CapturedPhoto } from './DocumentAnalysisModal'
@@ -15,6 +15,46 @@ function permissionMessage(error: unknown, t: Record<string, string>) {
   if (name === 'NotFoundError') return t.camErrNotFound
   if (name === 'NotReadableError') return t.camErrBusy
   return t.camErrOpen
+}
+
+async function pickBestRearCameraId(currentDeviceId?: string): Promise<string | null> {
+  if (!navigator.mediaDevices?.enumerateDevices) return null
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices()
+    const videoInputs = devices.filter((d) => d.kind === 'videoinput' && d.deviceId)
+    if (videoInputs.length <= 1) return null
+
+    let bestId: string | null = null
+    let bestScore = -Infinity
+
+    for (const device of videoInputs) {
+      const label = (device.label || '').toLowerCase()
+      const caps = (device as InputDeviceInfo).getCapabilities?.() as
+        | (MediaTrackCapabilities & { facingMode?: string[] })
+        | undefined
+      const facingList = caps?.facingMode ?? []
+      if (facingList.includes('user') && !facingList.includes('environment')) continue
+      if (/\b(front|selfie|user)\b/.test(label)) continue
+
+      const maxPixels = (caps?.width?.max ?? 0) * (caps?.height?.max ?? 0)
+      let score = maxPixels
+      if (/\b(macro|depth|bokeh|mono|monochrome|ir|infrared|tof)\b/.test(label)) score -= 1_000_000_000
+      else if (/\b(ultra|ultrawide|ultra-wide|wide-angle|0\.5x|0\.6x)\b/.test(label)) score -= 100_000_000
+      if (/\b(main|primary|wide|1x)\b/.test(label) || /camera2\s*0\b/.test(label) || /\bback\b/.test(label)) {
+        score += 10_000_000
+      }
+
+      if (score > bestScore) {
+        bestScore = score
+        bestId = device.deviceId
+      }
+    }
+
+    if (bestId && bestId !== currentDeviceId) return bestId
+    return null
+  } catch {
+    return null
+  }
 }
 
 export default function CameraView({ onClose }: { onClose: () => void }) {
@@ -37,6 +77,9 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
   const [ready, setReady] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [torchSupported, setTorchSupported] = useState(false)
+  const [torchOn, setTorchOn] = useState(false)
+  const [focusPoint, setFocusPoint] = useState<{ x: number; y: number; key: number } | null>(null)
   const [photos, setPhotos] = useState<CapturedPhoto[]>([])
   const [reviewing, setReviewing] = useState(false)
   const [analysisOpen, setAnalysisOpen] = useState(false)
@@ -47,6 +90,7 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
   const galleryRef = useRef<HTMLInputElement>(null)
   const nativeCameraRef = useRef<HTMLInputElement>(null)
   const modesRef = useRef<HTMLDivElement>(null)
+  const focusTimerRef = useRef<number | null>(null)
   const photosRef = useRef<CapturedPhoto[]>(photos)
   photosRef.current = photos
   const preview = reviewing && photos.length > 0 ? photos[photos.length - 1] : null
@@ -64,6 +108,7 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
 
   useEffect(() => () => {
     photosRef.current.forEach((p) => URL.revokeObjectURL(p.url))
+    if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current)
   }, [])
 
   useEffect(() => {
@@ -74,6 +119,8 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     setReady(false)
     setBusy(false)
     setError('')
+    setTorchSupported(false)
+    setTorchOn(false)
 
     async function openCamera() {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -82,17 +129,43 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
       }
       try {
         acquiredStream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facing }, width: { ideal: 1920 }, height: { ideal: 1440 } },
+          video: { facingMode: { ideal: facing }, width: { ideal: 4096 }, height: { ideal: 3072 } },
           audio: false,
         })
         if (cancelled) {
           acquiredStream.getTracks().forEach((track) => track.stop())
           return
         }
+        if (facing === 'environment') {
+          const currentId = acquiredStream.getVideoTracks()[0]?.getSettings?.().deviceId
+          const betterId = await pickBestRearCameraId(currentId)
+          if (betterId && !cancelled) {
+            try {
+              const upgraded = await navigator.mediaDevices.getUserMedia({
+                video: { deviceId: { exact: betterId }, width: { ideal: 4096 }, height: { ideal: 3072 } },
+                audio: false,
+              })
+              if (cancelled) {
+                upgraded.getTracks().forEach((track) => track.stop())
+                acquiredStream.getTracks().forEach((track) => track.stop())
+                return
+              }
+              acquiredStream.getTracks().forEach((track) => track.stop())
+              acquiredStream = upgraded
+            } catch {
+              // Keep the initial stream if switching to the specific deviceId fails.
+            }
+          }
+        }
         streamRef.current = acquiredStream
+        const videoTrack = acquiredStream.getVideoTracks()[0]
+        const caps = videoTrack?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined
+        setTorchSupported(Boolean(caps?.torch))
         acquiredStream.getVideoTracks().forEach((track) => track.addEventListener('ended', () => {
           if (!cancelled) {
             setReady(false)
+            setTorchOn(false)
+            setTorchSupported(false)
             setError('Camera disconnected. Try again or choose a photo from Gallery.')
           }
         }))
@@ -201,6 +274,53 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     }
   }
 
+  async function toggleFlash() {
+    const track = streamRef.current?.getVideoTracks()[0]
+    if (!track || !torchSupported) return
+    const next = !torchOn
+    try {
+      await track.applyConstraints({ advanced: [{ torch: next }] } as unknown as MediaTrackConstraints)
+      setTorchOn(next)
+    } catch {
+      // Some devices report torch capability but reject runtime constraint updates.
+    }
+  }
+
+  async function handleStageTap(event: MouseEvent<HTMLDivElement>) {
+    if (preview || !ready || error) return
+    const rect = event.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const x = event.clientX - rect.left
+    const y = event.clientY - rect.top
+    const nx = Math.max(0, Math.min(1, facing === 'user' ? 1 - x / rect.width : x / rect.width))
+    const ny = Math.max(0, Math.min(1, y / rect.height))
+
+    setFocusPoint({ x, y, key: Date.now() })
+    if (focusTimerRef.current !== null) window.clearTimeout(focusTimerRef.current)
+    focusTimerRef.current = window.setTimeout(() => setFocusPoint(null), 1000)
+
+    const track = streamRef.current?.getVideoTracks()[0]
+    if (!track?.applyConstraints) return
+    try {
+      const caps = track.getCapabilities?.() as (MediaTrackCapabilities & { focusMode?: string[]; pointsOfInterest?: unknown }) | undefined
+      const focusModes = caps?.focusMode ?? []
+      const advancedConstraint: Record<string, unknown> = {}
+      if (focusModes.includes('single-shot')) {
+        advancedConstraint.focusMode = 'single-shot'
+      } else if (focusModes.includes('continuous')) {
+        advancedConstraint.focusMode = 'continuous'
+      }
+      if ('pointsOfInterest' in (caps ?? {})) {
+        advancedConstraint.pointsOfInterest = [{ x: nx, y: ny }]
+      }
+      if (Object.keys(advancedConstraint).length > 0) {
+        await track.applyConstraints({ advanced: [advancedConstraint] } as unknown as MediaTrackConstraints)
+      }
+    } catch {
+      // Ignore unsupported tap-to-focus hardware constraints; visual ring still confirms tap.
+    }
+  }
+
   function selectWithKeyboard(event: KeyboardEvent<HTMLButtonElement>, index: number) {
     const offsets: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1 }
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? modes.length - 1 : event.key in offsets ? (index + offsets[event.key] + modes.length) % modes.length : -1
@@ -214,13 +334,25 @@ export default function CameraView({ onClose }: { onClose: () => void }) {
     <header className="camera-toolbar">
       <button className="camera-round-button" onClick={onClose} aria-label="Close camera" autoFocus><CameraIcon><path d="m6 6 12 12M18 6 6 18" /></CameraIcon></button>
       <h1 id="camera-heading">{mode.title}</h1>
+      <button
+        type="button"
+        className={`camera-round-button ${torchOn ? 'is-flash-on' : ''}`}
+        onClick={() => void toggleFlash()}
+        disabled={!ready || !torchSupported}
+        aria-pressed={torchOn}
+        aria-label={!torchSupported ? t.camFlashUnavailable : torchOn ? t.camFlashOff : t.camFlashOn}
+        title={!torchSupported ? t.camFlashUnavailable : torchOn ? t.camFlashOff : t.camFlashOn}
+      >
+        <CameraIcon><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" /></CameraIcon>
+      </button>
       <span className="camera-private"><span /> {t.camPrivate}</span>
     </header>
 
-    <div className={`camera-stage ${preview ? 'is-reviewing' : ''}`}>
+    <div className={`camera-stage ${preview ? 'is-reviewing' : ''}`} onClick={(event) => void handleStageTap(event)}>
       <video ref={videoRef} autoPlay playsInline muted aria-label="Live camera preview" className={facing === 'user' ? 'camera-mirrored' : ''} hidden={!!preview} />
       {preview && !imageError && <img src={preview.url} alt={`${mode.title} photo preview`} onError={() => setImageError(true)} />}
       {!preview && ready && !error && <><div className="camera-guides" aria-hidden="true"><i /><i /><i /><i /></div><p className="camera-frame-hint">{mode.hint}</p></>}
+      {!preview && focusPoint && <div key={focusPoint.key} className="camera-focus-ring" style={{ left: focusPoint.x, top: focusPoint.y }} aria-hidden="true" />}
       {!preview && (!ready || error || !visible) && <div className="camera-status" role={error ? 'alert' : 'status'}>
         <CameraIcon><path d="M3 7h4l2-3h6l2 3h4v13H3Z" /><circle cx="12" cy="13" r="4" /></CameraIcon>
         <p>{error || (visible ? t.camOpening : t.camPaused)}</p>

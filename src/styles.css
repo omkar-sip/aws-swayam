@@ -905,8 +905,8 @@ a:focus-visible {
 .action-card-visual {
   display: grid;
   place-items: center;
-  width: 64px;
-  height: 64px;
+  width: 80px;
+  height: 80px;
   background: transparent;
 }
 
@@ -923,10 +923,14 @@ a:focus-visible {
 }
 
 .action-icon-img {
-  width: 60px;
-  height: 60px;
+  width: 76px;
+  height: 76px;
   object-fit: contain;
   display: block;
+}
+
+.action-card--guardian .action-icon-img {
+  transform: scale(0.84);
 }
 
 .action-card-label {
@@ -2134,17 +2138,17 @@ textarea {
   }
 
   .home-secondary .action-card-visual {
-    width: 76px;
-    height: 76px;
+    width: 96px;
+    height: 96px;
   }
 
   .home-secondary .action-emoji {
-    font-size: 30px;
+    font-size: 34px;
   }
 
   .home-secondary .action-icon-img {
-    width: 72px;
-    height: 72px;
+    width: 92px;
+    height: 92px;
   }
 
   .home-secondary .action-card-label {

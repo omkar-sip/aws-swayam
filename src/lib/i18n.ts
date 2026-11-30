@@ -474,6 +474,9 @@ const en: Messages = {
   camErrNotFound: 'No camera found. Choose a photo from Gallery.',
   camErrBusy: 'Your camera is busy. Close other camera apps and try again.',
   camErrOpen: 'Could not open the camera. Try again or choose a photo from Gallery.',
+  camFlashOn: 'Turn flash on',
+  camFlashOff: 'Turn flash off',
+  camFlashUnavailable: 'Flash unavailable on this camera',
 }
 
 const hi: Messages = {
@@ -613,6 +616,7 @@ const hi: Messages = {
   camErrNotFound: 'कोई कैमरा नहीं मिला। गैलरी से फ़ोटो चुनें।',
   camErrBusy: 'कैमरा व्यस्त है। अन्य कैमरा ऐप बंद करें और फिर कोशिश करें।',
   camErrOpen: 'कैमरा नहीं खुल सका। फिर कोशिश करें या गैलरी से फ़ोटो चुनें।',
+  camFlashOn: 'फ़्लैश चालू करें', camFlashOff: 'फ़्लैश बंद करें', camFlashUnavailable: 'इस कैमरे पर फ़्लैश उपलब्ध नहीं है',
 }
 
 const mr: Messages = {
@@ -752,6 +756,7 @@ const mr: Messages = {
   camErrNotFound: 'कॅमेरा सापडला नाही. गॅलरीमधून फोटो निवडा.',
   camErrBusy: 'कॅमेरा व्यस्त आहे. इतर कॅमेरा अ‍ॅप्स बंद करा आणि पुन्हा प्रयत्न करा.',
   camErrOpen: 'कॅमेरा उघडता आला नाही. पुन्हा प्रयत्न करा किंवा गॅलरीमधून फोटो निवडा.',
+  camFlashOn: 'फ्लॅश सुरू करा', camFlashOff: 'फ्लॅश बंद करा', camFlashUnavailable: 'या कॅमेऱ्यावर फ्लॅश उपलब्ध नाही',
 }
 
 const kn: Messages = {
@@ -891,6 +896,7 @@ const kn: Messages = {
   camErrNotFound: 'ಕ್ಯಾಮೆರಾ ಕಂಡುಬಂದಿಲ್ಲ. ಗ್ಯಾಲರಿಯಿಂದ ಫೋಟೋ ಆಯ್ಕೆಮಾಡಿ.',
   camErrBusy: 'ಕ್ಯಾಮೆರಾ ಕಾರ್ಯನಿರತವಾಗಿದೆ. ಇತರ ಕ್ಯಾಮೆರಾ ಅಪ್ಲಿಕೇಶನ್‌ಗಳನ್ನು ಮುಚ್ಚಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.',
   camErrOpen: 'ಕ್ಯಾಮೆರಾ ತೆರೆಯಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ ಅಥವಾ ಗ್ಯಾಲರಿಯಿಂದ ಆಯ್ಕೆಮಾಡಿ.',
+  camFlashOn: 'ಫ್ಲ್ಯಾಶ್ ಆನ್ ಮಾಡಿ', camFlashOff: 'ಫ್ಲ್ಯಾಶ್ ಆಫ್ ಮಾಡಿ', camFlashUnavailable: 'ಈ ಕ್ಯಾಮೆರಾದಲ್ಲಿ ಫ್ಲ್ಯಾಶ್ ಲಭ್ಯವಿಲ್ಲ',
 }
 
 const dictionary: Record<Locale, Messages> = { en, hi, mr, kn }

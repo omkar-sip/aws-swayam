@@ -12,6 +12,7 @@ import { respondToReminderOnBackend } from './lib/reminders'
 import { LOCAL_EMERGENCY_GUIDANCE, triggerEmergencySos } from './lib/emergencySos'
 import { confirmVoiceAction, runVoiceTurn, saveConversation, type ChatTurn } from './lib/workflows'
 import { matchesDonePhrase, matchesWakeWord, stripDonePhrase } from './lib/wakeWord'
+import { pathForAppState, resolveRoute } from './lib/routes'
 import { startSwayamTour } from './lib/tour'
 import AuthPanel from './components/AuthPanel'
 import CameraView from './components/CameraView'
@@ -62,6 +63,7 @@ function App() {
   const setRoleRequest = useAuthStore((state) => state.setRoleRequest)
   const setRoleRequestStatus = useAuthStore((state) => state.setRoleRequestStatus)
   const reminders = useProfileStore((state) => state.reminders)
+  const profileSection = useProfileStore((state) => state.section)
   const activeReminders = reminders.filter((r) => r.active)
   const t = getMessages(locale)
   const [liveMessage, setLiveMessage] = useState('')
@@ -70,6 +72,29 @@ function App() {
   const [bellOpen, setBellOpen] = useState(false)
   const [dueReminder, setDueReminder] = useState<(typeof reminders)[number] | null>(null)
   const firedKeysRef = useRef<Set<string>>(new Set())
+  const routeHydratedRef = useRef(false)
+
+  useEffect(() => {
+    const applyBrowserRoute = () => {
+      const resolved = resolveRoute(window.location.pathname)
+      setDestination(resolved.destination)
+      useProfileStore.getState().setSection(resolved.profileSection)
+    }
+    applyBrowserRoute()
+    routeHydratedRef.current = true
+    window.addEventListener('popstate', applyBrowserRoute)
+    return () => window.removeEventListener('popstate', applyBrowserRoute)
+  }, [setDestination])
+
+  useEffect(() => {
+    if (!routeHydratedRef.current) return
+    const nextPath = pathForAppState(destination, profileSection, window.location.pathname)
+    const nextUrl = `${nextPath}${window.location.search}${window.location.hash}`
+    const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`
+    if (nextUrl !== currentUrl) {
+      window.history.replaceState(null, '', nextUrl)
+    }
+  }, [destination, profileSection])
 
   useEffect(() => {
     document.documentElement.lang = `${locale}-IN`

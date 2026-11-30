@@ -73,3 +73,11 @@
 
 - Converted the 4 uploaded `.mp4` exercise videos into infinitely looping (`loop=0`) `.gif` files in `public/activities/`: `seated-belly-breathing.gif`, `seated-overhead-arm-raises.gif`, `chair-supported-calf-raises.gif`, and `chair-sit-to-stand.gif` (and removed the temporary static `.webp` files).
 - Updated `src/store/profileStore.ts`, `src/components/ProfilePage.tsx`, `src/components/profilePage.css`, and `src/store/profileStore.test.ts` with concise 3-step instructions per exercise and an exercise countdown timer modal (`Are you ready?` → `3`, `2`, `1` → `00:30` countdown with Pause/Resume, Restart, progress bar, and completion state) that starts when the user taps **Start** or selects an exercise.
+
+## AWS Amplify Hosting preparation — 2026-11-30 IST
+
+- Prepared the React/Vite app for AWS Amplify Hosting while preserving Firebase Auth, Firestore, Storage, and Cloud Functions (`asia-south1`).
+- Added `amplify.yml` (`npm ci`, `npm run build`, output `dist`), `README.md`, `AWS_DEPLOYMENT.md`, `SUBMISSION_CHECKLIST.md`, and updated `.env.example`.
+- Added SPA route resolution (`src/lib/routes.ts`, `src/lib/routes.test.ts`) wired in `src/App.tsx` so direct refreshes on `/guardian`, `/reminders`, `/telegram`, `/onboarding`, `/camera`, and `/profile` resolve cleanly once Amplify's SPA rewrite rule (`200 (Rewrite)` → `/index.html`) is applied.
+- Added isolated private S3 upload preparation adapter (`src/lib/awsUploadService.js`, `src/lib/awsUploadService.test.js`) with mock fallback and zero frontend AWS credentials.
+- Manual owner actions remaining: connect repo in AWS Amplify Hosting (`omkar-sip/aws-swayam`), add `VITE_FIREBASE_*` env vars, configure Amplify SPA rewrite rule, add `<branch>.<app-id>.amplifyapp.com` to Firebase Authentication → Settings → Authorized domains, and verify live sign-in/Firestore/routing from the Amplify URL.
