@@ -85,13 +85,7 @@ flowchart LR
 
 ## Demo Video (< 3 Minutes)
 
-- **Demo Video Link:** *(Add your `< 3 min` YouTube / Loom / Drive link here before final submission — see [`SUBMISSION_CHECKLIST.md`](./SUBMISSION_CHECKLIST.md#5-demo-video-under-3-minutes) for the 2m55s shot-by-shot script)*
-- **What the Video Covers:**
-  1. **The Problem (0:00–0:25):** Everyday medication, report, and language barriers for Indian elders.
-  2. **Who It Helps (0:25–0:45):** Multilingual seniors (`EN/HI/MR/KN`) and distant family guardians.
-  3. **Live AWS Prototype Walkthrough (0:45–2:05):** Signing in at `https://main.d3fbf274l3g34n.amplifyapp.com`, automatic **Take a tour**, Voice Orb check-in, 3-mode Camera scan, 6-category Reminders + Activities timer, and Consent-First Guardian Sharing.
-  4. **Impact & Safety Guardrails (2:05–2:35):** Non-diagnostic safety boundaries and senior-revocable permissions.
-  5. **Why Every Indian Family Benefits (2:35–2:55):** Everyday dignity and peace of mind powered by AWS Free Tier.
+- **Google Drive Link:** `[Add Google Drive Demo Video Link Here](https://drive.google.com/...)` *(set sharing to "Anyone with the link can view")*
 
 ---
 

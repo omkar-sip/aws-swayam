@@ -33,18 +33,8 @@ Use this checklist to verify all **Scope & Required Deliverables** before submit
 - [ ] **Confirm repository visibility is set to Public** (GitHub → Settings → General → Danger Zone → Change visibility → Public)
 - [ ] Confirm zero secrets or real personal health data exist in the repository
 
-### 5. Demo Video (Under 3 Minutes)
-- [ ] Video recorded and uploaded (under **03:00**)
-- [ ] Covers every required rubric prompt:
-  1. **0:00–0:25 — The Problem:** Why Indian elders struggle with small English health UIs, dense prescriptions/labels, and distant family worry.
-  2. **0:25–0:45 — Who It Helps:** Indian seniors (`EN / HI / MR / KN`) and trusted family guardians.
-  3. **0:45–2:05 — Live Prototype Walkthrough (`https://main.d3fbf274l3g34n.amplifyapp.com`):**
-     - Sign in → automatic **Take a tour** walkthrough
-     - Multilingual Voice Orb check-in + confirmation flow
-     - Camera (**Prescription**, **Food Label**, **Lab Report**)
-     - Profile (**6-category Reminders**, **Guided Activities** timer, **Consent-First Guardian Sharing**)
-  4. **2:05–2:35 — Impact & Safety Guardrails:** Accessibility in 4 languages, senior-controlled revocable consent, zero diagnosis/prescription changes.
-  5. **2:35–2:55 — Why Most Families Need Swayam:** Every household has aging parents/grandparents navigating prescriptions and daily routines—Swayam turns technology into a calm, respectful family companion on AWS.
+### 5. Demo Video (< 3 Minutes)
+- [ ] **Google Drive Link:** `https://drive.google.com/...` *(set sharing to "Anyone with the link can view")*
 
 ---
 
