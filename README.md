@@ -13,6 +13,7 @@
 <p align="center">
   <strong>A calm, voice-first assistive companion built for Indian elders and trusted family guardians.</strong><br />
   <a href="https://main.d3fbf274l3g34n.amplifyapp.com">Live App</a> ·
+  <a href="#screenshots">Screenshots</a> ·
   <a href="#idea-brief">Idea Brief</a> ·
   <a href="#build-summary-aws-free-tier">AWS Build Summary</a> ·
   <a href="#demo-video--3-minutes">Demo Video</a> ·
@@ -29,6 +30,38 @@
 - **SPA Deep-Link Support:** `/`, `/camera`, `/profile`, `/guardian`, `/reminders`, `/telegram`, `/onboarding`
 
 > **Safety & Clinical Guardrail:** Swayam is an assistive wellness & coordination companion only. It **never** diagnoses conditions, alters prescriptions, substitutes medicines, or makes autonomous purchases. Every consequential action requires explicit user confirmation, and guardian data access is **off by default, scoped, and revocable**.
+
+---
+
+## Screenshots
+
+### Mobile Layout (`390×844`)
+
+| Onboarding & Multilingual Auth | Home Companion & Auto-Tour | Voice Agent Overlay |
+|---|---|---|
+| <img src="./assets/screenshots/01-onboarding-auth-mobile.png" alt="Mobile Onboarding & Role Selection" width="240" /> | <img src="./assets/screenshots/02-home-guided-tour-mobile.png" alt="Mobile Home Companion & Guided Tour" width="240" /> | <img src="./assets/screenshots/03-voice-agent-overlay.png" alt="Mobile Voice Agent Overlay" width="240" /> |
+| **Multilingual role onboarding** (`Senior` / `Guardian` across `EN`, `HI`, `MR`, `KN`). | **Home companion** with 3D Voice Orb, quick actions, and automatic **Take a tour**. | **Voice-first interaction** with 3D reactive orb, waveform, and typed fallback. |
+
+| Smart Document Camera | 6-Category Reminders Dashboard | Family & Guardian Privacy Dashboard |
+|---|---|---|
+| <img src="./assets/screenshots/04-smart-camera.png" alt="Mobile Smart Document Camera" width="240" /> | <img src="./assets/screenshots/05-reminders-dashboard-mobile.png" alt="Mobile Reminders Dashboard" width="240" /> | <img src="./assets/screenshots/06-guardian-telegram-dashboard-mobile.png" alt="Mobile Guardian Sharing Dashboard" width="240" /> |
+| **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. | **Daily reminders** with `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing** with explicit can-see / cannot-see privacy cards. |
+
+### Desktop Layout (`1280×820`)
+
+| Home Companion & Guided Tour | Reminders & Guardian + Telegram Dashboards |
+|---|---|
+| ![Desktop Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) | ![Desktop Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
+| **Desktop Bento layout** with Voice Orb, quick cards, SOS, and **Take a tour**. | **Desktop Guardian & Telegram dashboard** (`YES/NO` guardian alerts & contacts). |
+
+<details>
+<summary>View Desktop Onboarding & Reminders Dashboards</summary>
+
+| Onboarding & Role Selection | 6-Category Reminders Dashboard |
+|---|---|
+| ![Desktop Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Desktop Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) |
+
+</details>
 
 ---
 
@@ -86,38 +119,6 @@ flowchart LR
 ## Demo Video (< 3 Minutes)
 
 - **Google Drive Link:** `[Add Google Drive Demo Video Link Here](https://drive.google.com/...)` *(set sharing to "Anyone with the link can view")*
-
----
-
-## Screenshots
-
-### Mobile Layout (`390×844`)
-
-| Onboarding & Multilingual Auth | Home Companion & Auto-Tour | Voice Agent Overlay |
-|---|---|---|
-| <img src="./assets/screenshots/01-onboarding-auth-mobile.png" alt="Mobile Onboarding & Role Selection" width="240" /> | <img src="./assets/screenshots/02-home-guided-tour-mobile.png" alt="Mobile Home Companion & Guided Tour" width="240" /> | <img src="./assets/screenshots/03-voice-agent-overlay.png" alt="Mobile Voice Agent Overlay" width="240" /> |
-| **Multilingual role onboarding** (`Senior` / `Guardian` across `EN`, `HI`, `MR`, `KN`). | **Home companion** with 3D Voice Orb, quick actions, and automatic **Take a tour**. | **Voice-first interaction** with 3D reactive orb, waveform, and typed fallback. |
-
-| Smart Document Camera | 6-Category Reminders Dashboard | Family & Guardian Privacy Dashboard |
-|---|---|---|
-| <img src="./assets/screenshots/04-smart-camera.png" alt="Mobile Smart Document Camera" width="240" /> | <img src="./assets/screenshots/05-reminders-dashboard-mobile.png" alt="Mobile Reminders Dashboard" width="240" /> | <img src="./assets/screenshots/06-guardian-telegram-dashboard-mobile.png" alt="Mobile Guardian Sharing Dashboard" width="240" /> |
-| **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. | **Daily reminders** with `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing** with explicit can-see / cannot-see privacy cards. |
-
-### Desktop Layout (`1280×820`)
-
-| Home Companion & Guided Tour | Reminders & Guardian + Telegram Dashboards |
-|---|---|
-| ![Desktop Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) | ![Desktop Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
-| **Desktop Bento layout** with Voice Orb, quick cards, SOS, and **Take a tour**. | **Desktop Guardian & Telegram dashboard** (`YES/NO` guardian alerts & contacts). |
-
-<details>
-<summary>View Desktop Onboarding & Reminders Dashboards</summary>
-
-| Onboarding & Role Selection | 6-Category Reminders Dashboard |
-|---|---|
-| ![Desktop Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Desktop Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) |
-
-</details>
 
 ---
 
