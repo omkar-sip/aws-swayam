@@ -47,21 +47,12 @@
 | <img src="./assets/screenshots/04-smart-camera.png" alt="Mobile Smart Document Camera" width="240" /> | <img src="./assets/screenshots/05-reminders-dashboard-mobile.png" alt="Mobile Reminders Dashboard" width="240" /> | <img src="./assets/screenshots/06-guardian-telegram-dashboard-mobile.png" alt="Mobile Guardian Sharing Dashboard" width="240" /> |
 | **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. | **Daily reminders** with `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing** with explicit can-see / cannot-see privacy cards. |
 
-### Desktop Layout (`1280×820`)
+### Guardian Easy Access (Telegram Bot)
 
-| Home Companion & Guided Tour | Reminders & Guardian + Telegram Dashboards |
+| Guardian Quick Commands | One-Tap `YES / NO` Alert Cards |
 |---|---|
-| ![Desktop Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) | ![Desktop Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
-| **Desktop Bento layout** with Voice Orb, quick cards, SOS, and **Take a tour**. | **Desktop Guardian & Telegram dashboard** (`YES/NO` guardian alerts & contacts). |
-
-<details>
-<summary>View Desktop Onboarding & Reminders Dashboards</summary>
-
-| Onboarding & Role Selection | 6-Category Reminders Dashboard |
-|---|---|
-| ![Desktop Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Desktop Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) |
-
-</details>
+| <img src="./assets/Guardian%20Access%20(1).jpeg" alt="Guardian Easy Access — Telegram Bot Commands" width="240" /> | <img src="./assets/Guardian%20Access%20(2).jpeg" alt="Guardian Easy Access — One-Tap YES/NO Alerts" width="240" /> |
+| **Instant check-in commands** (`/status`, `/medication`, `/exercise`, `/upcoming`) for guardians. | **Actionable `YES / NO` buttons** and one-tap cards without open-ended chat clutter. |
 
 ---
 
