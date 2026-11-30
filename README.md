@@ -91,20 +91,33 @@ flowchart LR
 
 ## Screenshots
 
-| Onboarding & Multilingual Auth | Home Companion & Auto-Tour |
-|---|---|
-| ![Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) |
-| **Multilingual role onboarding** (`Senior` / `Guardian` across `EN`, `HI`, `MR`, `KN`). | **Home companion** with 3D Voice Orb, quick actions, SOS, and automatic **Take a tour**. |
+### Mobile Layout (`390×844`)
 
-| Voice Agent Conversation Overlay | Smart Document Camera (3 Modes) |
-|---|---|
-| ![Voice Agent Overlay](./assets/screenshots/03-voice-agent-overlay.png) | ![Smart Document Camera](./assets/screenshots/04-smart-camera.png) |
-| **Voice-first interaction** with 3D reactive orb, waveform, and typed fallback. | **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. |
+| Onboarding & Multilingual Auth | Home Companion & Auto-Tour | Voice Agent Overlay |
+|---|---|---|
+| <img src="./assets/screenshots/01-onboarding-auth-mobile.png" alt="Mobile Onboarding & Role Selection" width="240" /> | <img src="./assets/screenshots/02-home-guided-tour-mobile.png" alt="Mobile Home Companion & Guided Tour" width="240" /> | <img src="./assets/screenshots/03-voice-agent-overlay.png" alt="Mobile Voice Agent Overlay" width="240" /> |
+| **Multilingual role onboarding** (`Senior` / `Guardian` across `EN`, `HI`, `MR`, `KN`). | **Home companion** with 3D Voice Orb, quick actions, and automatic **Take a tour**. | **Voice-first interaction** with 3D reactive orb, waveform, and typed fallback. |
 
-| 6-Category Reminders Dashboard | Family, Guardian & Telegram Dashboard |
+| Smart Document Camera | 6-Category Reminders Dashboard | Family & Guardian Privacy Dashboard |
+|---|---|---|
+| <img src="./assets/screenshots/04-smart-camera.png" alt="Mobile Smart Document Camera" width="240" /> | <img src="./assets/screenshots/05-reminders-dashboard-mobile.png" alt="Mobile Reminders Dashboard" width="240" /> | <img src="./assets/screenshots/06-guardian-telegram-dashboard-mobile.png" alt="Mobile Guardian Sharing Dashboard" width="240" /> |
+| **Full-screen camera** for **Prescription**, **Food Label**, and **Lab Report** capture. | **Daily reminders** with `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing** with explicit can-see / cannot-see privacy cards. |
+
+### Desktop Layout (`1280×820`)
+
+| Home Companion & Guided Tour | Reminders & Guardian + Telegram Dashboards |
 |---|---|
-| ![Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) | ![Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
-| **Daily reminders** with one-tap `Completed`, `Not Completed`, and `Remind Later` actions. | **Consent-first guardian sharing**, privacy boundary cards, and **Telegram YES/NO alerts**. |
+| ![Desktop Home Companion & Guided Tour](./assets/screenshots/02-home-guided-tour.png) | ![Desktop Family, Guardian & Telegram Dashboard](./assets/screenshots/06-guardian-telegram-dashboard.png) |
+| **Desktop Bento layout** with Voice Orb, quick cards, SOS, and **Take a tour**. | **Desktop Guardian & Telegram dashboard** (`YES/NO` guardian alerts & contacts). |
+
+<details>
+<summary>View Desktop Onboarding & Reminders Dashboards</summary>
+
+| Onboarding & Role Selection | 6-Category Reminders Dashboard |
+|---|---|
+| ![Desktop Onboarding & Role Selection](./assets/screenshots/01-onboarding-auth.png) | ![Desktop Reminders Dashboard](./assets/screenshots/05-reminders-dashboard.png) |
+
+</details>
 
 ---
 
