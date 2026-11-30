@@ -7,6 +7,8 @@ type TourStepCopy = {
   description: string
 }
 
+const TOUR_STORAGE_PREFIX = 'swayam_tour_seen_'
+
 const tourCopy: Record<Locale, TourStepCopy[]> = {
   en: [
     { title: 'Talk to Swayam', description: 'Say "Hello" or tap the orb to speak naturally.' },
@@ -38,22 +40,59 @@ const tourCopy: Record<Locale, TourStepCopy[]> = {
   ],
 }
 
-export function startSwayamTour(locale: Locale) {
+export function hasSeenTour(userId: string, storage?: Pick<Storage, 'getItem'>): boolean {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined)
+  if (!store || !userId) return false
+  try {
+    return store.getItem(`${TOUR_STORAGE_PREFIX}${userId}`) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markTourSeen(userId: string, storage?: Pick<Storage, 'setItem'>): void {
+  const store = storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined)
+  if (!store || !userId) return
+  try {
+    store.setItem(`${TOUR_STORAGE_PREFIX}${userId}`, '1')
+  } catch {
+    // Ignore storage quota/private mode errors.
+  }
+}
+
+export function shouldAutoStartTour(
+  userId: string,
+  signedInFromAuthScreen: boolean,
+  storage?: Pick<Storage, 'getItem'>,
+): boolean {
+  if (!userId) return false
+  return signedInFromAuthScreen || !hasSeenTour(userId, storage)
+}
+
+export function startSwayamTour(locale: Locale, options?: { onDone?: () => void }) {
+  if (typeof document === 'undefined') return
   const copy = tourCopy[locale] ?? tourCopy.en
+  const steps = [
+    { element: '.orb-stage-card', popover: { title: copy[0].title, description: copy[0].description, side: 'bottom' as const, align: 'center' as const } },
+    { element: '.typed-inline', popover: { title: copy[1].title, description: copy[1].description, side: 'top' as const, align: 'center' as const } },
+    { element: '.action-grid', popover: { title: copy[2].title, description: copy[2].description, side: 'top' as const, align: 'center' as const } },
+    { element: '.nav-button.prominent', popover: { title: copy[3].title, description: copy[3].description, side: 'top' as const, align: 'center' as const } },
+    { element: '.topbar-actions', popover: { title: copy[4].title, description: copy[4].description, side: 'bottom' as const, align: 'end' as const } },
+  ].filter((step) => document.querySelector(step.element) !== null)
+
+  if (steps.length === 0) return
+
   const tour = driver({
     showProgress: true,
     animate: true,
     overlayOpacity: 0.58,
     stagePadding: 6,
     stageRadius: 14,
-    steps: [
-      { element: '.orb-stage-card', popover: { title: copy[0].title, description: copy[0].description, side: 'bottom', align: 'center' } },
-      { element: '.typed-inline', popover: { title: copy[1].title, description: copy[1].description, side: 'top', align: 'center' } },
-      { element: '.action-grid', popover: { title: copy[2].title, description: copy[2].description, side: 'top', align: 'center' } },
-      { element: '.nav-button.prominent', popover: { title: copy[3].title, description: copy[3].description, side: 'top', align: 'center' } },
-      { element: '.topbar-actions', popover: { title: copy[4].title, description: copy[4].description, side: 'bottom', align: 'end' } },
-    ],
+    steps,
+    onDestroyed: () => {
+      options?.onDone?.()
+    },
   })
   tour.drive()
+  return tour
 }
-

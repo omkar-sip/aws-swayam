@@ -13,7 +13,7 @@ import { LOCAL_EMERGENCY_GUIDANCE, triggerEmergencySos } from './lib/emergencySo
 import { confirmVoiceAction, runVoiceTurn, saveConversation, type ChatTurn } from './lib/workflows'
 import { matchesDonePhrase, matchesWakeWord, stripDonePhrase } from './lib/wakeWord'
 import { pathForAppState, resolveRoute } from './lib/routes'
-import { startSwayamTour } from './lib/tour'
+import { markTourSeen, shouldAutoStartTour, startSwayamTour } from './lib/tour'
 import AuthPanel from './components/AuthPanel'
 import CameraView from './components/CameraView'
 import ErrorBoundary from './components/ErrorBoundary'
@@ -73,6 +73,8 @@ function App() {
   const [dueReminder, setDueReminder] = useState<(typeof reminders)[number] | null>(null)
   const firedKeysRef = useRef<Set<string>>(new Set())
   const routeHydratedRef = useRef(false)
+  const sawSignedOutRef = useRef(false)
+  const autoTourTriggeredRef = useRef(false)
 
   useEffect(() => {
     const applyBrowserRoute = () => {
@@ -99,6 +101,39 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = `${locale}-IN`
   }, [locale])
+
+  useEffect(() => {
+    if (authStatus === 'signed-out') {
+      sawSignedOutRef.current = true
+      autoTourTriggeredRef.current = false
+      return
+    }
+    if (
+      authStatus !== 'signed-in' ||
+      !session ||
+      destination !== 'home' ||
+      dueReminder ||
+      menuOpen ||
+      autoTourTriggeredRef.current
+    ) {
+      return
+    }
+    if (!shouldAutoStartTour(session.user.uid, sawSignedOutRef.current)) {
+      autoTourTriggeredRef.current = true
+      return
+    }
+
+    const uid = session.user.uid
+    const timer = window.setTimeout(() => {
+      autoTourTriggeredRef.current = true
+      sawSignedOutRef.current = false
+      startSwayamTour(useAppStore.getState().locale, {
+        onDone: () => markTourSeen(uid),
+      })
+    }, 350)
+
+    return () => window.clearTimeout(timer)
+  }, [authStatus, session, destination, dueReminder, menuOpen])
 
   useEffect(() => {
     const checkReminders = () => {
