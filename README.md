@@ -109,7 +109,7 @@ flowchart LR
 
 ## Demo Video (< 3 Minutes)
 
-- **Google Drive Link:** `[Add Google Drive Demo Video Link Here](https://drive.google.com/...)` *(set sharing to "Anyone with the link can view")*
+- **Google Drive Link:** https://drive.google.com/drive/folders/1xJOPP_sPAS9Plq_6gP2a64zGe00CE2GA?usp=sharing
 
 ---
 
