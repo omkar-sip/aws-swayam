@@ -34,7 +34,7 @@ Use this checklist to verify all **Scope & Required Deliverables** before submit
 - [ ] Confirm zero secrets or real personal health data exist in the repository
 
 ### 5. Demo Video (< 3 Minutes)
-- [x] **Google Drive Link:** https://drive.google.com/drive/folders/1xJOPP_sPAS9Plq_6gP2a64zGe00CE2GA?usp=sharing
+- [x] **Google Drive Link:** https://drive.google.com/file/d/18YDf8XwhMT2UxLDqlZBd-V--z42DWqAW/view?usp=drive_link
 
 ---
 

@@ -109,7 +109,7 @@ flowchart LR
 
 ## Demo Video (< 3 Minutes)
 
-- **Google Drive Link:** https://drive.google.com/drive/folders/1xJOPP_sPAS9Plq_6gP2a64zGe00CE2GA?usp=sharing
+- **Google Drive Link:** https://drive.google.com/file/d/18YDf8XwhMT2UxLDqlZBd-V--z42DWqAW/view?usp=drive_link
 
 ---
 
